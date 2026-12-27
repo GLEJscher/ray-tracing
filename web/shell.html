@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Alley - 실시간 레이 트레이싱</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07060c; overflow: hidden; }
+  body { font-family: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #e9e6f2; }
+  #canvas { display: block; width: 100vw; height: 100vh; }
+  #start {
+    position: fixed; left: 32px; bottom: 32px; max-width: calc(100vw - 64px); box-sizing: border-box;
+    padding: 20px 24px; background: rgba(8, 6, 16, .82); border-radius: 10px; line-height: 1.6;
+  }
+  #start h1 { margin: 0 0 4px; font-size: 22px; }
+  #start p { margin: 0 0 12px; font-size: 14px; color: #bdb7cf; }
+  #start dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 0 0 16px; font-size: 14px; }
+  #start dt { font-weight: 600; } #start dd { margin: 0; color: #bdb7cf; }
+  button { font: inherit; font-weight: 600; padding: 10px 20px; border: 0; border-radius: 6px; background: #ff3d8b; color: #14040c; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  #status { position: fixed; right: 14px; top: 10px; font-size: 12px; color: #bdb7cf; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+  #error { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: #07060c; text-align: center; white-space: pre-wrap; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="status" aria-hidden="true"></div>
+<div id="start">
+  <h1>Neon Alley</h1>
+  <p>비 온 뒤의 네온 골목. 멈춰 서면 화면이 점점 선명해집니다.</p>
+  <dl>
+    <dt>마우스</dt><dd>둘러보기</dd>
+    <dt>W A S D</dt><dd>이동 (Shift: 달리기)</dd>
+    <dt>1 ~ 4</dt><dd>화질 (1이 가장 빠름)</dd>
+    <dt>R / Esc</dt><dd>처음 위치로 / 마우스 놓기</dd>
+  </dl>
+  <button id="go" type="button">걸어 보기</button>
+</div>
+<div id="error" role="alert" hidden></div>
+<script>
+  const $ = id => document.getElementById(id), canvas = $('canvas');
+  window.neonAlley = {
+    error(msg) { $('error').textContent = msg; $('error').hidden = false; },
+    status(fps, level, samples) { $('status').textContent = `${fps} fps · 화질 ${level} · 누적 ${samples}`; },
+  };
+  const lock = () => { const p = canvas.requestPointerLock(); if (p) p.catch(() => {}); };
+  $('go').addEventListener('click', () => { $('go').blur(); lock(); });
+  canvas.addEventListener('click', lock);
+  document.addEventListener('pointerlockchange', () => { $('start').hidden = document.pointerLockElement === canvas; });
+  canvas.addEventListener('webglcontextlost', () => window.neonAlley.error('그래픽 연결이 끊겼습니다. 페이지를 새로고침해 주세요.'));
+  var Module = { canvas };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

@@ -1,1 +1,77 @@
+# Neon Alley
 
+비 온 뒤의 네온 골목을 걸어 다니는 **실시간 레이 트레이서**입니다. C++와 GLSL로 만들었고, 같은 코드가 데스크톱과 웹 브라우저에서 모두 실행됩니다.
+
+![비에 젖은 네온 골목](docs/alley.png)
+
+## 조작
+
+| 키 | 동작 |
+|---|---|
+| 화면 클릭 후 마우스 | 둘러보기 |
+| W A S D | 이동 (Shift: 달리기) |
+| 방향키 | 앞뒤 이동, 좌우 회전 |
+| 1 ~ 4 | 화질 (1이 가장 빠름) |
+| R | 처음 위치로 |
+| Esc | 마우스 놓기 (데스크톱에서는 한 번 더 누르면 종료) |
+
+멈춰 서 있으면 광선이 계속 쌓이면서 화면이 점점 선명해집니다. 느린 컴퓨터에서는 화질이 자동으로 낮아집니다.
+
+## 빌드
+
+### 데스크톱
+
+C++17 컴파일러와 CMake 3.16 이상, OpenGL 3.3을 지원하는 그래픽카드가 필요합니다. Windows와 macOS에서는 GLFW가 없으면 자동으로 내려받습니다. Ubuntu/Debian에서는 먼저 패키지를 설치하세요.
+
+```bash
+sudo apt install g++ cmake libglfw3-dev
+```
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+실행 파일은 `build/neon_alley`에 생깁니다. Visual Studio로 빌드하면 `build\Release\neon_alley.exe`입니다.
+
+### 웹
+
+[Emscripten](https://emscripten.org/docs/getting_started/downloads.html)이 필요합니다. HTML 파일을 직접 열면 동작하지 않으므로 간단한 서버를 띄워서 봅니다.
+
+```bash
+emcmake cmake -B build-web
+cmake --build build-web
+python3 -m http.server -d build-web 8000
+```
+
+그다음 브라우저에서 `http://localhost:8000`을 엽니다.
+
+## 어떻게 동작하나요?
+
+현실에서는 빛이 광원에서 나와 물체에 부딪히고 눈에 들어옵니다. 레이 트레이싱은 이 과정을 거꾸로 따라갑니다. 픽셀마다 눈에서 광선을 쏘고, 부딪힌 곳에서 튕기며 어떤 빛을 만나는지 계산합니다.
+
+한 프레임은 다섯 단계로 그려집니다.
+
+1. **광선 추적** (`trace.frag`): 픽셀마다 광선 하나를 쏴서 반사, 굴절, 그림자를 계산합니다. 빛이 많은 네온 골목이라, 가깝고 밝은 조명을 더 자주 고르는 방법으로 잡음을 줄입니다.
+2. **누적** (`accumulate.frag`): 이전 프레임의 결과를 현재 시점에 맞춰 옮겨 와 평균을 냅니다.
+3. **잡음 제거** (`denoise.frag`): 같은 표면에 있는 이웃 픽셀끼리 섞습니다. 충분히 누적되면 꺼집니다.
+4. **빛 번짐** (`bloom.frag`): 밝은 네온이 주변으로 번지게 합니다.
+5. **출력** (`present.frag`): 넓은 밝기 범위를 모니터 색으로 바꿉니다.
+
+RTX 같은 전용 하드웨어는 쓰지 않습니다. 이미지 텍스처나 글꼴 파일도 없습니다. 벽돌, 물웅덩이, 창문은 수식으로 만들고, 한글 네온은 자모를 선분으로 조립합니다.
+
+## 코드 구조
+
+| 파일 | 내용 |
+|---|---|
+| `src/scene.cpp` | 골목의 건물, 간판, 소품 배치. **장면을 바꾸고 싶다면 여기부터** |
+| `src/neon_signs.cpp` | 네온 글자와 그림 |
+| `src/player.cpp` | 이동과 벽 충돌 |
+| `src/renderer.cpp` | 다섯 단계를 차례로 실행 |
+| `src/main_desktop.cpp`, `src/main_web.cpp` | 플랫폼별 창과 입력 |
+| `shaders/scene.glsl` | 광선과 도형의 교차 계산 |
+| `shaders/materials.glsl` | 재질 |
+
+## 라이선스
+
+[MIT](LICENSE)
