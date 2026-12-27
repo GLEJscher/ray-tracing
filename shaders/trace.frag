@@ -7,6 +7,9 @@ layout(location = 3) out vec4 oSurface;    // 표면 색(a = 0) 또는 스스로
 
 uniform vec2 uSize;
 uniform int uFrame, uBounces;
+uniform vec3 uSkyLow, uSkyHigh;
+uniform vec4 uMoon;      // 달의 방향과 겉보기 반지름. 달이 없으면 반지름 0
+uniform float uStars;
 
 uint gSeed;
 float rnd() {   // PCG 난수
@@ -42,16 +45,35 @@ float glossyPdf(vec3 n, vec3 v, vec3 l, float rough) {
     return a2 * c / (PI * k * k * 4.0 * max(dot(v, h), 1e-3));
 }
 
-vec3 sky(vec3 rd) {
+// 달은 카메라나 거울로 직접 볼 때만 그립니다. 표면을 비추는 달빛은 sampleLight에서 계산합니다.
+vec3 sky(vec3 rd, bool direct) {
     float up = clamp(rd.y, 0.0, 1.0);
-    return mix(vec3(0.075, 0.032, 0.095), vec3(0.012, 0.014, 0.035), sqrt(up));
+    vec3 c = mix(uSkyLow, uSkyHigh, sqrt(up));
+    if (!direct || uMoon.w <= 0.0) return c;
+    if (uStars > 0.0 && up > 0.02) {
+        vec2 q = rd.xz / (1.0 + rd.y) * 70.0, id = floor(q);
+        float h = hash21(id), size = 0.04 + 0.09 * hash21(id + 31.0);
+        vec2 at = 0.25 + 0.5 * vec2(hash21(id + 7.0), hash21(id + 13.0));
+        if (h > 0.90) c += uStars * vec3(0.75, 0.85, 1.0) * (h - 0.89) * 10.0 * (1.0 - smoothstep(0.0, size, distance(fract(q), at))) * smoothstep(0.02, 0.25, up);
+    }
+    float a = acos(clamp(dot(rd, uMoon.xyz), -1.0, 1.0)) / uMoon.w;
+    vec3 t, b;
+    basis(uMoon.xyz, t, b);
+    vec2 face = vec2(dot(rd, t), dot(rd, b)) / uMoon.w;
+    float seas = 1.0 - 0.45 * smoothstep(0.42, 0.62, fbm(face * 1.6 + 5.0));
+    c += vec3(0.95, 0.97, 1.0) * (2.2 * seas * (1.0 - smoothstep(0.96, 1.0, a)) + 0.10 * exp(-a * 0.55));
+    return c;
 }
 
 // 조명까지의 기여도 추정치. 가깝고, 밝고, 마주 보는 조명을 더 자주 고릅니다.
 float lightWeight(int row, vec3 p, vec3 n) {
     vec4 c = fetchRow(0, row);
-    vec3 h = fetchRow(1, row).xyz, d = c.xyz - p;
     int shape = int(c.w);
+    if (shape == 4) {   // 달
+        float up = dot(n, c.xyz);
+        return up <= 0.0 ? 0.0 : fetchRow(2, row).w * (0.1 + up);
+    }
+    vec3 h = fetchRow(1, row).xyz, d = c.xyz - p;
     float facing = dot(n, d) + (shape == 3 ? h.x : dot(abs(n), h));
     if (facing <= 0.0) return 0.0;    // 완전히 등 뒤에 있는 조명
     float d2 = dot(d, d), len = sqrt(d2) + 0.05;
@@ -72,12 +94,15 @@ LightSample sampleLight(vec3 p, vec3 n, out float total) {
     total = 0.0;
     int chosen = -1;
     float chosenW = 0.0, u = rnd();
-    for (int i = 0; i < uCount.z; i++) {   // 가중치에 비례해서 하나 뽑기. 난수 하나를 늘여 가며 다시 씁니다.
-        float w = lightWeight(uStart.z + i, p, n);
+    int cell = lightCell(p);
+    for (int i = 0; i < 16; i++) {   // 가중치에 비례해서 하나 뽑기. 난수 하나를 늘여 가며 다시 씁니다.
+        int light = int(fetchRow(i >> 2, cell)[i & 3]);
+        if (light < 0) break;
+        float w = lightWeight(uStart.z + light, p, n);
         if (w <= 0.0) continue;
         total += w;
         float k = w / total;
-        if (u < k) { chosen = uStart.z + i; chosenW = w; u /= k; }
+        if (u < k) { chosen = uStart.z + light; chosenW = w; u /= k; }
         else u = (u - k) / (1.0 - k);
     }
     if (chosen < 0) return s;
@@ -86,6 +111,17 @@ LightSample sampleLight(vec3 p, vec3 n, out float total) {
     int shape = int(c.w);
     vec3 q = c.xyz, ln;
     float area;
+    if (shape == 4) {
+        vec3 t, b;
+        basis(q, t, b);
+        float k = h.x * sqrt(r.x * 0.5 + 0.5), a = PI * r.y;
+        s.dir = normalize(q + t * (k * cos(a)) + b * (k * sin(a)));
+        if (dot(n, s.dir) <= 0.0 || occluded(p, s.dir, 400.0)) return s;
+        s.radiance = fetchRow(2, chosen).rgb;
+        s.row = -1;
+        s.pdf = chosenW / total / (PI * h.x * h.x);
+        return s;
+    }
     if (shape == 0) { q.yz += h.yz * r; ln = vec3(1, 0, 0); area = 4.0 * h.y * h.z; }
     else if (shape == 1) { q.xz += h.xz * r; ln = vec3(0, 1, 0); area = 4.0 * h.x * h.z; }
     else if (shape == 2) { q.xy += h.xy * r; ln = vec3(0, 0, 1); area = 4.0 * h.x * h.y; }
@@ -117,6 +153,10 @@ LightSample sampleLight(vec3 p, vec3 n, out float total) {
 float lightPdf(vec3 p, vec3 n, float total, Hit hit, vec3 rd) {
     int light = int(fetchRow(3, hit.row).x);
     if (light < 0 || total <= 0.0) return 0.0;
+    bool listed = false;      // 이 칸의 표에 없는 조명은 sampleLight가 뽑을 수 없습니다.
+    int cell = lightCell(p);
+    for (int i = 0; i < 16 && !listed; i++) listed = int(fetchRow(i >> 2, cell)[i & 3]) == light;
+    if (!listed) return 0.0;
     int row = uStart.z + light, shape = int(fetchRow(0, row).w);
     vec3 h = fetchRow(1, row).xyz, an = abs(hit.n);
     float area = PI * h.x * h.x, cosL = 1.0;
@@ -154,10 +194,10 @@ void main() {
         bool first = bounce == 0;
         vec3 add = vec3(0.0);
         // 카메라에서 첫 표면까지의 안개는 composite.frag에서 더합니다.
-        if (!first && lobe != 0.0) add += haze(ro, rd, min(hit.t, 60.0));
+        if (!first && lobe != 0.0) add += hazeNear(ro, rd, min(hit.t, 60.0));
         if (bounce == 1 && viaSpecular) reflected = min(hit.t, 60.0);
         if (hit.mat < 0) {
-            add += sky(rd);
+            add += sky(rd, lobe < 0.0);
             if (first) oSurface = vec4(add, 1.0);
             else if (viaSpecular) specular += through * add;
             else diffuse += through * add;
@@ -184,12 +224,12 @@ void main() {
         Surface s = surfaceAt(hit, p);
         if (first) {
             oGuide = vec4(packNormal(hit.n), hit.t, s.rough);
-            bool glows = max(s.emission.r, max(s.emission.g, s.emission.b)) > 0.0 || hit.mat >= 10;
+            bool glows = max(s.emission.r, max(s.emission.g, s.emission.b)) > 0.0 || hit.mat >= MAT_GLOW;
             if (!s.metal && !glows) base = s.albedo;
             oSurface = glows ? vec4(s.emission, 1.0) : vec4(s.metal ? vec3(0.0) : s.albedo, 0.0);
             flatness = hit.mat == MAT_MIRROR || hit.mat == MAT_SHUTTER ? 0.0 : 1.0;
         } else {
-            if (hit.mat < 10 || lobe < 0.0) add += s.emission;
+            if (hit.mat < MAT_GLOW || lobe < 0.0) add += s.emission;
             else if (lobe > 0.0) {   // 조명을 직접 겨냥한 표본과 겹치지 않게 비율을 나눕니다.
                 float other = lightPdf(lastP, lastN, total, hit, rd);
                 add += s.emission * (lobe / (lobe + other));
@@ -198,9 +238,10 @@ void main() {
             if (viaSpecular) specular += gain;
             else diffuse += gain;
         }
-        if (hit.mat >= 10) break;
+        if (hit.mat >= MAT_GLOW) break;
 
         ro = p + hit.n * 1e-3;
+        gLeafSkip = hit.mat == MAT_FOLIAGE ? 1.6 : 0.0;
         float cosV = clamp(-dot(rd, s.n), 0.0, 1.0);
         float fresnel = s.f0 + (1.0 - s.f0) * pow(1.0 - cosV, 5.0) * (1.0 - 0.7 * s.rough);
         vec3 reflectance = s.metal ? s.albedo : vec3(fresnel);
@@ -210,7 +251,9 @@ void main() {
         float pick = s.metal ? 1.0 : clamp(fresnel / (fresnel + luminance(scatter) * tint + 1e-4), 0.25, 0.8);
         bool rough = s.rough >= 0.06;
         // 웅덩이나 유리창처럼 어둡고 매끈한 첫 표면은 늘 반사를 따라갑니다. 고르기를 없애면 잡음도 사라집니다.
-        if (first && !rough) pick = 1.0;
+        if (first && !rough && s.f0 > 0.0) pick = 1.0;
+        // 반사가 거의 없는 풀, 꽃, 자갈은 확산만 계산합니다.
+        if (s.f0 <= 0.0) { reflectance = vec3(0.0); fresnel = 0.0; scatter = first ? vec3(1.0) : s.albedo; pick = 0.0; }
         // 이미 한 번 흩어진 빛에서는 흐릿한 반사를 확산과 구별할 수 없으므로 합쳐서 계산을 줄입니다.
         if (rough && !s.metal && lobe >= 0.0) { scatter += reflectance; reflectance = vec3(0.0); pick = 0.0; }
 
@@ -224,8 +267,9 @@ void main() {
                 vec3 g = vec3(0.0);
                 if (rough && pick > 0.0) {
                     float lobePdf = glossyPdf(s.n, -rd, l.dir, s.rough);
-                    vec3 e = emissionAt(l.row, int(fetchRow(0, l.row).w), l.point, l.normal);
-                    g = min(through * reflectance * e * (lobePdf / (l.pdf + pick * lobePdf)), vec3(6.0));
+                    bool moon = l.row < 0;
+                    vec3 e = moon ? l.radiance : emissionAt(l.row, int(fetchRow(0, l.row).w), l.point, l.normal);
+                    g = min(through * reflectance * e * (lobePdf / (l.pdf + (moon ? 0.0 : pick * lobePdf))), vec3(6.0));
                 }
                 if (first) { diffuse += d; specular += g; }
                 else if (viaSpecular) specular += d + g;

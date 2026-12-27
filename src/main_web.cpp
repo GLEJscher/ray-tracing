@@ -9,7 +9,9 @@
 #include "renderer.h"
 
 EM_JS(void, showError, (const char* msg), { window.neonAlley.error(UTF8ToString(msg)); });
-EM_JS(void, showStatus, (int fps, int level, int samples), { window.neonAlley.status(fps, level, samples); });
+EM_JS(void, showStatus, (const char* map, int fps, int level, bool flying), {
+    window.neonAlley.status(UTF8ToString(map), fps, level, flying);
+});
 
 namespace {
 
@@ -19,7 +21,14 @@ Player player;
 Quality quality;
 Input input;
 double lastTime = 0, statusTime = 0;
-int statusFrames = 0;
+int statusFrames = 0, map = 0;
+
+void enterMap(int m) {
+    map = m;
+    scene = buildMap(map);
+    renderer.load(scene);
+    player.reset(scene);
+}
 
 // 한/영 상태와 상관없이 동작하도록 글자가 아니라 키의 위치(code)로 판단합니다.
 bool onKey(int type, const EmscriptenKeyboardEvent* e, void*) {
@@ -33,7 +42,11 @@ bool onKey(int type, const EmscriptenKeyboardEvent* e, void*) {
     else if (is("ArrowLeft")) input.turnLeft = down;
     else if (is("ArrowRight")) input.turnRight = down;
     else if (is("ShiftLeft") || is("ShiftRight")) input.run = down;
-    else if (is("KeyR")) { if (down) player.reset(); }
+    else if (is("KeyR")) { if (down) player.reset(scene); }
+    else if (is("Space")) input.up = down;
+    else if (is("KeyC")) input.down = down;  // Ctrl은 브라우저 단축키(Ctrl+W 등)와 겹쳐서 쓰지 않습니다.
+    else if (is("KeyF")) { if (down && !e->repeat) player.toggleFly(scene); }
+    else if (is("KeyM")) { if (down && !e->repeat) enterMap((map + 1) % MAP_COUNT); }
     else if (std::strlen(e->code) == 6 && !std::strncmp(e->code, "Digit", 5) && e->code[5] >= '1' && e->code[5] <= '4') {
         if (down) quality.choose(e->code[5] - '1');
     } else return false;
@@ -77,7 +90,7 @@ void frame() {
     }
     statusFrames++;
     if (now - statusTime > 0.5) {
-        showStatus((int)(statusFrames / (now - statusTime) + 0.5), quality.level + 1, renderer.samples());
+        showStatus(mapName(map), (int)(statusFrames / (now - statusTime) + 0.5), quality.level + 1, player.flying());
         statusTime = now;
         statusFrames = 0;
     }
@@ -101,11 +114,11 @@ int main() {
         showError("이 기기의 그래픽카드는 실수형 화면 버퍼를 지원하지 않습니다.");
         return 1;
     }
-    scene = buildAlley();
-    if (!renderer.init(scene)) {
+    if (!renderer.init()) {
         showError(renderer.error().c_str());
         return 1;
     }
+    enterMap(0);
     emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, onKey);
     emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, onKey);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, true, onMouseMove);

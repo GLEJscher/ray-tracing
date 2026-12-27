@@ -60,8 +60,8 @@ GLuint Renderer::compile(const std::string& fragment) {
     return prog;
 }
 
-// 장면을 4xN 텍스처에 담아 셰이더로 보냅니다. 줄 순서: 상자, 캡슐, 구, 조명, 묶음
-void Renderer::uploadScene(const Scene& s) {
+// 장면을 4xN 텍스처에 담아 셰이더로 보냅니다. 줄 순서: 상자, 캡슐, 구, 조명, 묶음, 칸별 조명 표
+void Renderer::load(const Scene& s) {
     std::vector<float> d;
     auto put = [&](Vec3 v, float w) { d.insert(d.end(), {v.x, v.y, v.z, w}); };
     auto rows = [&] { return (int)d.size() / 16; };
@@ -98,42 +98,39 @@ void Renderer::uploadScene(const Scene& s) {
     count_[2] = (int)s.lights.size();
     for (size_t i = 0; i < s.lights.size(); i++) {
         const Light& l = s.lights[i];
-        float area = l.shape == 0   ? l.half.y * l.half.z * 4
-                     : l.shape == 1 ? l.half.x * l.half.z * 4
-                     : l.shape == 2 ? l.half.x * l.half.y * 4
-                                    : l.half.x * l.half.x * 3.14f;
         put(l.center, (float)l.shape);
         put(l.half, (float)owner[i]);
-        put(l.radiance, area * std::max({l.radiance.x, l.radiance.y, l.radiance.z}));
+        put(l.radiance, lightPower(l));
         put({}, 0);
     }
     start_[3] = rows();
     count_[3] = (int)s.groups.size();
     const int firstRow[3] = {0, start_[0], start_[1]};
     for (const Group& g : s.groups) {
-        put(g.lo, (float)(firstRow[g.kind] + g.start));
-        put(g.hi, (float)g.count);
-        put({(float)g.skip, (float)g.kind, 0}, 0);
+        put(g.lo, (float)(g.count ? firstRow[g.kind] + g.start : g.skip));
+        put(g.hi, (float)(g.count * 4 + g.kind));
+        put({}, 0);
         put({}, 0);
     }
 
+    gridStart_ = rows();
+    for (int light : s.grid.lights) d.push_back((float)light);
+    grid_ = s.grid;
+    env_ = s.env;
+    moonSize_ = 0;
+    for (const Light& l : s.lights)
+        if (l.shape == 4) moon_ = l.center, moonSize_ = l.half.x;
+    reset_ = true;
+
+    if (sceneTex_) glDeleteTextures(1, &sceneTex_);
     glGenTextures(1, &sceneTex_);
     glBindTexture(GL_TEXTURE_2D, sceneTex_);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 4, rows(), 0, GL_RGBA, GL_FLOAT, d.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-
-    std::vector<uint8_t> atlas = buildSignAtlas();
-    glGenTextures(1, &signTex_);
-    glBindTexture(GL_TEXTURE_2D, signTex_);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, SIGN_CELL * SIGN_COLUMNS, SIGN_CELL * SIGN_ROWS, 0, GL_RED,
-                 GL_UNSIGNED_BYTE, atlas.data());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 }
 
-bool Renderer::init(const Scene& scene) {
+bool Renderer::init() {
     glGenVertexArrays(1, &vao_);
     glBindVertexArray(vao_);
     const std::string common = SHADER_common_glsl, world = common + SHADER_scene_glsl + SHADER_haze_glsl;
@@ -144,7 +141,15 @@ bool Renderer::init(const Scene& scene) {
     if (!(resolve_ = compile(common + SHADER_resolve_frag))) return false;
     if (!(bloom_ = compile(SHADER_bloom_frag))) return false;
     if (!(present_ = compile(SHADER_present_frag))) return false;
-    uploadScene(scene);
+
+    std::vector<uint8_t> atlas = buildSignAtlas();
+    glGenTextures(1, &signTex_);
+    glBindTexture(GL_TEXTURE_2D, signTex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, SIGN_CELL * SIGN_COLUMNS, SIGN_CELL * SIGN_ROWS, 0, GL_RED,
+                 GL_UNSIGNED_BYTE, atlas.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     return true;
 }
 
@@ -217,10 +222,14 @@ void Renderer::draw() { glDrawArrays(GL_TRIANGLES, 0, 3); }
 
 void Renderer::setBounces(int n) { bounces_ = n; }
 
-void Renderer::setScene() {
+void Renderer::bindScene() {
     bind("uScene", 0, sceneTex_);
     glUniform4i(glGetUniformLocation(program_, "uStart"), start_[0], start_[1], start_[2], start_[3]);
     glUniform4i(glGetUniformLocation(program_, "uCount"), count_[0], count_[1], count_[2], count_[3]);
+    glUniform3i(glGetUniformLocation(program_, "uGridSize"), grid_.nx, grid_.nz, gridStart_);
+    glUniform2f(glGetUniformLocation(program_, "uGridOrigin"), grid_.x, grid_.z);
+    uniform("uFloor", env_.floor);
+    uniform("uHaze", env_.haze);
 }
 void Renderer::setCamera(const Camera& cam) {
     uniform("uCamPos", cam.pos);
@@ -263,9 +272,13 @@ void Renderer::render(const Camera& cam, int outW, int outH, float scale) {
         // 1) 광선 추적
         const Target& raw = raw_[cur_];
         begin(trace_, &raw, w, h);
-        setScene();
+        bindScene();
         setCamera(cam);
         bind("uSigns", 1, signTex_);
+        uniform("uSkyLow", env_.skyLow);
+        uniform("uSkyHigh", env_.skyHigh);
+        uniform("uStars", env_.stars);
+        glUniform4f(glGetUniformLocation(program_, "uMoon"), moon_.x, moon_.y, moon_.z, moonSize_);
         uniform("uFrame", frame_++);
         uniform("uBounces", bounces_);
         draw();
@@ -297,7 +310,7 @@ void Renderer::render(const Camera& cam, int outW, int outH, float scale) {
 
         // 4) 빛 x 무늬 + 안개
         begin(composite_, &merged_, w, h);
-        setScene();
+        bindScene();
         setCamera(cam);
         bind("uDiffuse", 1, light->tex[0]);
         bind("uSpecular", 2, light->tex[1]);
@@ -343,5 +356,6 @@ void Renderer::render(const Camera& cam, int outW, int outH, float scale) {
     begin(present_, nullptr, outW, outH);
     bind("uColor", 0, resolved_[cur_].tex[0]);
     bind("uBloom", 1, blur_[0].tex[0]);
+    uniform("uExposure", env_.exposure);
     draw();
 }

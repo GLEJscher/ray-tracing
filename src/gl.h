@@ -71,6 +71,8 @@ enum : GLenum {
     X(void, Uniform1i, (GLint, GLint))                                                             \
     X(void, Uniform2f, (GLint, GLfloat, GLfloat))                                                  \
     X(void, Uniform3f, (GLint, GLfloat, GLfloat, GLfloat))                                         \
+    X(void, Uniform3i, (GLint, GLint, GLint, GLint))                                               \
+    X(void, Uniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat))                                \
     X(void, Uniform4i, (GLint, GLint, GLint, GLint, GLint))                                        \
     X(void, UseProgram, (GLuint))                                                                  \
     X(void, Viewport, (GLint, GLint, GLsizei, GLsizei))

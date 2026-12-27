@@ -28,10 +28,12 @@
 <div id="status" aria-hidden="true"></div>
 <div id="start">
   <h1>Neon Alley</h1>
-  <p>비 온 뒤의 네온 골목. 멈춰 서면 화면이 점점 선명해집니다.</p>
+  <p>네온 골목, 지하철역, 달빛 정원을 걷거나 날아다녀 보세요.</p>
   <dl>
     <dt>마우스</dt><dd>둘러보기</dd>
     <dt>W A S D</dt><dd>이동 (Shift: 달리기)</dd>
+    <dt>C / F</dt><dd>앉기 / 날기 (날 때 Space: 위, C: 아래)</dd>
+    <dt>M</dt><dd>다음 맵 (네온 골목, 지하철역, 달빛 정원)</dd>
     <dt>1 ~ 4</dt><dd>화질 (1이 가장 빠름)</dd>
     <dt>R / Esc</dt><dd>처음 위치로 / 마우스 놓기</dd>
   </dl>
@@ -42,7 +44,7 @@
   const $ = id => document.getElementById(id), canvas = $('canvas');
   window.neonAlley = {
     error(msg) { $('error').textContent = msg; $('error').hidden = false; },
-    status(fps, level, samples) { $('status').textContent = `${fps} fps · 화질 ${level} · 누적 ${samples}`; },
+    status(map, fps, level, flying) { $('status').textContent = `${map} · ${fps} fps · 화질 ${level}${flying ? ' · 나는 중' : ''}`; },
   };
   const lock = () => { const p = canvas.requestPointerLock(); if (p) p.catch(() => {}); };
   $('go').addEventListener('click', () => { $('go').blur(); lock(); });

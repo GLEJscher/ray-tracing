@@ -42,6 +42,27 @@ struct Pen {
             line(r, {{0, .52f}, {1, .52f}});
         }
         if (c == "ㅇ") ellipse(r);
+        if (c == "ㄱ") line(r, {{0, 1}, {1, 1}, {1, 0}});
+        if (c == "ㅋ") {
+            line(r, {{0, 1}, {1, 1}, {1, 0}});
+            line(r, {{0, .55f}, {1, .55f}});
+        }
+        if (c == "ㅅ") {
+            line(r, {{.5f, 1}, {.5f, .7f}, {0, 0}});
+            line(r, {{.5f, .7f}, {1, 0}});
+        }
+        if (c == "ㅊ") {
+            line(r, {{.3f, 1}, {.7f, 1}});
+            line(r, {{0, .72f}, {1, .72f}});
+            line(r, {{.5f, .72f}, {.5f, .5f}, {0, 0}});
+            line(r, {{.5f, .5f}, {1, 0}});
+        }
+        if (c == "ㅍ") {
+            line(r, {{0, 1}, {1, 1}});
+            line(r, {{0, 0}, {1, 0}});
+            line(r, {{.27f, 1}, {.27f, 0}});
+            line(r, {{.73f, 1}, {.73f, 0}});
+        }
     }
     void vowel(const std::string& v, Rect r) {
         if (v == "ㅏ") {
@@ -58,6 +79,15 @@ struct Pen {
             line(r, {{.9f, 0}, {.9f, 1}});
             line(r, {{.2f, .5f}, {.9f, .5f}});
         }
+        if (v == "ㅓ") {
+            line(r, {{.8f, 0}, {.8f, 1}});
+            line(r, {{.0f, .5f}, {.8f, .5f}});
+        }
+        if (v == "ㅣ") line(r, {{.6f, 0}, {.6f, 1}});
+        if (v == "ㅜ") {
+            line(r, {{0, 1}, {1, 1}});
+            line(r, {{.5f, 1}, {.5f, 0}});
+        }
         if (v == "ㅗ") {
             line(r, {{0, 0}, {1, 0}});
             line(r, {{.5f, 0}, {.5f, 1}});
@@ -72,6 +102,11 @@ struct Pen {
         if (jung == "ㅗ") {
             consonant(cho, sub(.15f, .50f, .85f, 1));
             vowel(jung, sub(0, .05f, 1, .34f));
+        } else if (jung == "ㅜ") {
+            bool open = jong.empty();
+            consonant(cho, open ? sub(.15f, .52f, .85f, 1) : sub(.15f, .64f, .85f, 1));
+            vowel(jung, open ? sub(0, 0, 1, .34f) : sub(0, .33f, 1, .52f));
+            if (!open) consonant(jong, sub(.15f, 0, .85f, .22f));
         } else if (jong.empty()) {
             consonant(cho, sub(0, .1f, .55f, .9f));
             vowel(jung, sub(.66f, 0, 1, 1));
@@ -156,6 +191,41 @@ SignDrawing draw(int id) {
         case SIGN_OPEN:
             p.word("OPEN", {-.48f, -.14f, .48f, .14f}, .09f);
             return {p, .62f, .26f};
+        case SIGN_POCHA:
+            p.syllable({-.95f, -.42f, -.12f, .42f}, "ㅍ", "ㅗ");
+            p.syllable({.18f, -.42f, .98f, .42f}, "ㅊ", "ㅏ");
+            return {p, 1.3f, .75f};
+        case SIGN_ORAKSIL:
+            p.syllable({-1.62f, -.45f, -.72f, .45f}, "ㅇ", "ㅗ");
+            p.syllable({-.42f, -.45f, .48f, .45f}, "ㄹ", "ㅏ", "ㄱ");
+            p.syllable({.76f, -.45f, 1.66f, .45f}, "ㅅ", "ㅣ", "ㄹ");
+            return {p, 2.0f, .80f};
+        case SIGN_COFFEE:
+            p.syllable({-.86f, -.38f, -.10f, .38f}, "ㅋ", "ㅓ");
+            p.syllable({.16f, -.38f, .90f, .38f}, "ㅍ", "ㅣ");
+            return {p, 1.2f, .70f};
+        case SIGN_STATION:
+            p.syllable({-1.12f, -.30f, -.50f, .30f}, "ㅂ", "ㅕ", "ㄹ");
+            p.syllable({-.30f, -.30f, .32f, .30f}, "ㅂ", "ㅏ", "ㅁ");
+            p.syllable({.50f, -.30f, 1.12f, .30f}, "ㅇ", "ㅕ", "ㄱ");
+            return {p, 1.5f, .50f};
+        case SIGN_EXIT:
+            p.syllable({-.62f, -.26f, -.10f, .26f}, "ㅊ", "ㅜ", "ㄹ");
+            p.syllable({.12f, -.26f, .64f, .26f}, "ㄱ", "ㅜ");
+            return {p, .90f, .42f};
+        case SIGN_MOON: {
+            p.ellipse({-1.5f, -1.5f, 1.5f, 1.5f}, .9f, 5.38f, 40);
+            p.ellipse({-.52f, -1.18f, 1.84f, 1.18f}, 1.345f, 4.938f, 30);
+            for (int k = 0; k < 2; k++) {
+                std::vector<Point> star;
+                for (int i = 0; i <= 10; i++) {
+                    float a = 1.5707963f + i * 0.62831853f, rad = i % 2 ? .20f : .46f;
+                    star.push_back({.5f + rad * std::cos(a), .5f + rad * std::sin(a)});
+                }
+                p.line(k ? Rect{1.2f, -1.0f, 2.0f, -.2f} : Rect{.5f, .1f, 1.7f, 1.3f}, star);
+            }
+            return {p, 2.6f, 2.6f};
+        }
         case SIGN_ARROW:
         default:
             for (float x : {-.45f, -.1f, .25f})

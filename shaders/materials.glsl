@@ -88,7 +88,7 @@ void windows(vec2 uv, vec3 color, inout Surface s) {
 vec3 neon(int row, vec2 uv, vec3 color) {
     int id = int(fetchRow(1, row).w);
     // 이웃 칸이 섞이지 않게 가장자리를 살짝 줄입니다.
-    vec2 cell = (vec2(id % 4, id / 4) + clamp(uv * 0.5 + 0.5, 0.004, 0.996)) / vec2(4.0, 2.0);
+    vec2 cell = (vec2(id % 4, id / 4) + clamp(uv * 0.5 + 0.5, 0.004, 0.996)) / vec2(4.0, 4.0);
     float d = textureLod(uSigns, cell, 0.0).r * 0.25;
     float core = smoothstep(0.024, 0.010, d);
     float glow = exp(-d * 26.0);
@@ -130,6 +130,95 @@ vec3 vending(vec2 uv, vec3 color, float kind) {
     return color * 0.75;
 }
 
+// 창호지 문: 나무 창살과 은은하게 비치는 종이
+vec3 shoji(vec2 uv, vec2 half_, vec3 color) {
+    vec2 p = uv * half_, g = abs(fract(p / vec2(0.42, 0.36)) - 0.5) * vec2(0.42, 0.36);
+    float bar = smoothstep(0.012, 0.018, 0.21 - g.x) * smoothstep(0.012, 0.018, 0.18 - g.y);
+    vec2 rim = half_ - abs(p);
+    bar *= step(0.05, min(rim.x, rim.y));
+    return color * (0.75 + 0.35 * noise(p * 3.0)) * mix(0.03, 1.15, bar);
+}
+
+// 광택 나는 바닥 타일
+void terrazzo(vec2 uv, vec3 color, inout Surface s) {
+    vec2 q = fract(uv / 0.6), e = min(q, 1.0 - q) * 0.6;
+    float seam = smoothstep(0.002, 0.006, min(e.x, e.y)), near = exp(-distance(uv, uCamPos.xz) * 0.35);
+    float chip = mix(0.5, noise(uv * 55.0), near);
+    s.albedo = color * (0.75 + 0.35 * chip) * (0.92 + 0.16 * hash21(floor(uv / 0.6))) * mix(0.45, 1.0, seam);
+    s.f0 = 0.05;
+}
+
+// 유약 바른 벽 타일
+void tiles(vec2 uv, vec3 color, inout Surface s) {
+    vec2 b = uv / vec2(0.30, 0.15);
+    b.x += 0.5 * mod(floor(b.y), 2.0);
+    vec2 f = fract(b), e = min(f, 1.0 - f) * vec2(0.30, 0.15);
+    float face = smoothstep(0.002, 0.006, min(e.x, e.y));
+    s.albedo = mix(vec3(0.16), color * (0.86 + 0.22 * hash21(floor(b))), face);
+    if (face < 0.5) s.rough = 0.5;
+}
+
+void wood(vec2 uv, vec3 color, inout Surface s) {
+    s.albedo = color * (0.6 + 0.5 * noise(uv * vec2(22.0, 1.6)) + 0.3 * noise(uv * vec2(3.0, 0.6)));
+    s.f0 = 0.03;
+}
+
+void stone(vec3 p, vec2 uv, vec3 color, inout Surface s) {
+    float moss = smoothstep(0.50, 0.68, fbm(p.xz * 1.3 + p.y * 0.9)) * (uFloor == MAT_GARDEN ? 1.0 : 0.0);
+    s.albedo = mix(color * (0.55 + 0.85 * fbm(uv * 3.1)), vec3(0.05, 0.09, 0.03), moss * 0.8);
+    s.f0 = 0.02;
+}
+
+// 나뭇잎과 꽃: 송이마다 색과 방향을 조금씩 다르게 합니다.
+void foliage(vec3 p, vec3 color, inout Surface s) {
+    vec3 id = floor(p * 9.0);
+    float near = 1.0 - smoothstep(15.0, 50.0, distance(p, uCamPos));
+    vec3 h = vec3(hash21(id.xy + id.z * 17.0), hash21(id.yz + id.x * 31.0), hash21(id.zx + id.y * 23.0));
+    s.n = normalize(s.n + (h - 0.5) * 1.1 * near + vec3(0.0, 0.5, 0.0));
+    s.albedo = color * mix(1.0, 0.70 + 0.60 * h.x, near);
+    s.f0 = 0.0;
+    s.rough = 0.9;
+}
+
+void gravel(vec2 uv, inout Surface s) {
+    float near = exp(-distance(uv, uCamPos.xz) * 0.2);
+    s.albedo = vec3(0.075, 0.072, 0.070) * (0.4 + 1.2 * mix(0.5, noise(uv * 26.0), near)) * (0.7 + 0.6 * noise(uv * 1.3));
+    s.f0 = 0.0;
+    s.rough = 0.9;
+}
+
+// 정원 바닥: 풀밭 위의 돌길, 물결이 이는 연못, 흩어진 꽃잎
+void garden(vec3 p, inout Surface s) {
+    vec2 uv = p.xz;
+    float near = exp(-distance(p, uCamPos) * 0.12);
+    float shore = length((uv - vec2(2.0, -12.0)) / vec2(10.0, 6.5)) + 0.16 * (fbm(uv * 0.55) - 0.5);
+    vec2 cell = floor(uv / 0.32), at = (cell + 0.2 + 0.6 * vec2(hash21(cell), hash21(cell + 5.0))) * 0.32;
+    float petal = step(0.55, hash21(cell + 11.0)) * (1.0 - smoothstep(0.020, 0.030, distance(uv, at))) * smoothstep(0.05, 0.4, near);
+    if (shore < 1.0) {   // 물
+        vec2 w = vec2(noise(uv * 2.2 + 3.0) - 0.5, noise(uv * 2.2 + 41.0) - 0.5);
+        s.albedo = mix(vec3(0.006, 0.014, 0.014), vec3(0.55, 0.26, 0.33), petal);
+        s.f0 = 0.03;
+        s.rough = petal > 0.5 ? 0.6 : 0.004;
+        s.n = normalize(vec3(w.x * 0.018, 1.0, w.y * 0.018));
+        return;
+    }
+    s.f0 = 0.0;
+    s.rough = 0.9;
+    float blade = mix(0.5, noise(uv * vec2(60.0, 45.0)), near);
+    s.albedo = mix(vec3(0.030, 0.060, 0.018), vec3(0.075, 0.115, 0.035), blade) * (0.55 + 0.9 * fbm(uv * 0.9));
+    if (shore < 1.09) s.albedo = vec3(0.10, 0.095, 0.085) * (0.4 + noise(uv * 9.0));   // 물가의 자갈
+    // 돌길: 줄마다 어긋나게 놓은 판석
+    vec2 q = uv / vec2(1.05, 0.72);
+    q.x += 0.5 + 0.3 * sin(floor(q.y) * 2.4);
+    vec2 f = fract(q), e = min(f, 1.0 - f) * vec2(1.05, 0.72);
+    float slab = smoothstep(0.02, 0.05, min(e.x, e.y)) * step(abs(floor(q.x)), 1.0) * step(abs(uv.x), 1.75) * step(abs(uv.y + 4.5), 25.0);
+    if (slab > 0.0) {
+        s.albedo = mix(s.albedo, vec3(0.20, 0.20, 0.205) * (0.5 + 0.8 * fbm(uv * 3.0)) * (0.8 + 0.4 * hash21(floor(q))), slab);
+        if (slab > 0.5) { s.f0 = 0.03; s.rough = 0.45; }
+    }
+    s.albedo = mix(s.albedo, vec3(0.62, 0.30, 0.38), petal);
+}
+
 // 실외기: 둥근 팬 그릴. 넓은 옆면에만 그립니다.
 void aircon(vec2 p, vec2 half_, vec3 n, inout Surface s) {
     if (abs(n.x) < 0.5) return;
@@ -158,16 +247,23 @@ vec3 emissionAt(int row, int mat, vec3 p, vec3 n) {
     vec2 faceHalf = an.x > 0.5 ? h.zy : h.xy;
     if (mat == MAT_LANTERN) return color * (abs(n.y) > 0.88 ? 0.1 : 1.0 + 1.1 * smoothstep(0.1, 0.5, abs(fract(n.y * 5.0) - 0.5)));
     if (mat == MAT_LAMP) return color * 10.0;
+    if (mat == MAT_PANEL) return color * h.w;
     if (an.y > 0.5) return color * 0.05;
     if (mat == MAT_SIGN) return min(an.x > 0.5 ? h.x : h.z, 0.06) < 0.055 && min(faceHalf.x, faceHalf.y) > 0.1
                                     ? neon(row, face, color) : color * 0.05;
     if (mat == MAT_SHOP) return shopWindow(face, faceHalf, color, h.w);
+    if (mat == MAT_SHOJI) return shoji(face, faceHalf, color);
     return vending(face, color, h.w);
 }
 
 Surface surfaceAt(Hit hit, vec3 p) {
     Surface s = Surface(vec3(0.5), vec3(0.0), hit.n, 0.6, 0.04, false);
-    if (hit.mat == MAT_ASPHALT) { asphalt(p, s); return s; }
+    if (hit.row < 0) {
+        if (hit.mat == MAT_GARDEN) garden(p, s);
+        else if (hit.mat == MAT_GRAVEL) gravel(p.xz, s);
+        else asphalt(p, s);
+        return s;
+    }
 
     vec4 c = fetchRow(2, hit.row);
     vec3 center = fetchRow(0, hit.row).xyz, h = fetchRow(1, hit.row).xyz;
@@ -180,7 +276,9 @@ Surface surfaceAt(Hit hit, vec3 p) {
 
     s.albedo = c.rgb;
     s.rough = c.a;
-    if (hit.mat == MAT_BRICK) brick(wall, c.rgb, s);
+    bool roof = an.y > 0.5 && (hit.mat == MAT_BRICK || hit.mat == MAT_WINDOWS);
+    if (roof) concrete(wall, c.rgb * 0.7, s);   // 벽돌이나 창문 무늬가 지붕에 그려지지 않게
+    else if (hit.mat == MAT_BRICK) brick(wall, c.rgb, s);
     else if (hit.mat == MAT_CONCRETE) concrete(wall, c.rgb, s);
     else if (hit.mat == MAT_WINDOWS) windows(wall, c.rgb, s);
     else if (hit.mat == MAT_PAINT) s.albedo *= 0.7 + 0.5 * fbm(wall * 3.0);
@@ -188,7 +286,12 @@ Surface surfaceAt(Hit hit, vec3 p) {
     else if (hit.mat == MAT_SHUTTER) shutter(p, s);
     else if (hit.mat == MAT_METAL) { s.metal = true; s.rough *= 0.7 + 0.5 * noise(wall * 7.0); }
     else if (hit.mat == MAT_MIRROR) { s.metal = true; s.rough = 0.0; }
-    else if (hit.mat >= 10) {
+    else if (hit.mat == MAT_TERRAZZO) terrazzo(wall, c.rgb, s);
+    else if (hit.mat == MAT_TILE) tiles(wall, c.rgb, s);
+    else if (hit.mat == MAT_WOOD) wood(wall, c.rgb, s);
+    else if (hit.mat == MAT_STONE) stone(p, wall, c.rgb, s);
+    else if (hit.mat == MAT_FOLIAGE) foliage(p, c.rgb, s);
+    else if (hit.mat >= MAT_GLOW) {
         s.albedo = vec3(0.0);
         s.emission = emissionAt(hit.row, hit.mat, p, hit.n);
     }

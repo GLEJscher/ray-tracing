@@ -22,6 +22,7 @@ struct Options {
     float move = 0, side = 0, turn = 0;  // --motion: 이 속도로 움직이다가 --view 위치에 도착한 순간을 저장
     float x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
     bool placed = false;
+    int map = 0;
 };
 
 Options parse(int argc, char** argv) {
@@ -32,6 +33,7 @@ Options parse(int argc, char** argv) {
         else if (is("--frames", 1)) o.frames = std::atoi(argv[++i]);
         else if (is("--size", 2)) o.w = std::atoi(argv[++i]), o.h = std::atoi(argv[++i]);
         else if (is("--quality", 1)) o.level = std::max(1, std::min(std::atoi(argv[++i]), (int)Quality::LEVELS)) - 1;
+        else if (is("--map", 1)) o.map = std::max(1, std::min(std::atoi(argv[++i]), MAP_COUNT)) - 1;
         else if (is("--motion", 3)) {  // 앞(m/s) 옆(m/s) 회전(도/s)
             float* v[] = {&o.move, &o.side, &o.turn};
             for (float* p : v) *p = (float)std::atof(argv[++i]);
@@ -79,13 +81,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    Scene scene = buildAlley();
+    int map = opt.map;
+    Scene scene = buildMap(map);
     Renderer renderer;
-    if (!renderer.init(scene)) {
+    if (!renderer.init()) {
         std::fprintf(stderr, "%s\n", renderer.error().c_str());
         return 1;
     }
+    renderer.load(scene);
     Player player;
+    player.reset(scene);
     if (opt.placed) player.place({opt.x, opt.y, opt.z}, opt.yaw * 0.0174533f, opt.pitch * 0.0174533f);
 
     if (!opt.shot.empty()) {
@@ -116,7 +121,11 @@ int main(int argc, char** argv) {
 
     glfwSwapInterval(1);
     Quality quality;
-    glfwSetWindowUserPointer(win, &quality);
+    struct Events {
+        Quality* quality;
+        bool nextMap, toggleFly;
+    } events{&quality, false, false};
+    glfwSetWindowUserPointer(win, &events);
     glfwSetKeyCallback(win, [](GLFWwindow* w, int key, int, int action, int) {
         if (action != GLFW_PRESS) return;
         if (key == GLFW_KEY_ESCAPE) {
@@ -125,7 +134,9 @@ int main(int argc, char** argv) {
             else glfwSetWindowShouldClose(w, 1);
         }
         if (key >= GLFW_KEY_1 && key < GLFW_KEY_1 + Quality::LEVELS)
-            ((Quality*)glfwGetWindowUserPointer(w))->choose(key - GLFW_KEY_1);
+            ((Events*)glfwGetWindowUserPointer(w))->quality->choose(key - GLFW_KEY_1);
+        if (key == GLFW_KEY_M) ((Events*)glfwGetWindowUserPointer(w))->nextMap = true;
+        if (key == GLFW_KEY_F) ((Events*)glfwGetWindowUserPointer(w))->toggleFly = true;
     });
     glfwSetMouseButtonCallback(win, [](GLFWwindow* w, int, int action, int) {
         if (action == GLFW_PRESS) glfwSetInputMode(w, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
@@ -149,7 +160,17 @@ int main(int argc, char** argv) {
         in.turnLeft = down(GLFW_KEY_LEFT);
         in.turnRight = down(GLFW_KEY_RIGHT);
         in.run = down(GLFW_KEY_LEFT_SHIFT);
-        if (down(GLFW_KEY_R)) player.reset();
+        in.up = down(GLFW_KEY_SPACE);
+        in.down = down(GLFW_KEY_C) || down(GLFW_KEY_LEFT_CONTROL);
+        if (events.nextMap) {
+            map = (map + 1) % MAP_COUNT;
+            scene = buildMap(map);
+            renderer.load(scene);
+            player.reset(scene);
+        }
+        if (events.toggleFly) player.toggleFly(scene);
+        events.nextMap = events.toggleFly = false;
+        if (down(GLFW_KEY_R)) player.reset(scene);
         double x, y;
         glfwGetCursorPos(win, &x, &y);
         bool cap = glfwGetInputMode(win, GLFW_CURSOR) == GLFW_CURSOR_DISABLED;
@@ -175,9 +196,10 @@ int main(int argc, char** argv) {
 
         titleFrames++;
         if (now - titleTime > 0.5) {
-            char title[160];
-            std::snprintf(title, sizeof title, "Neon Alley | %.0f fps | quality %d (keys 1-4) | click: look, WASD: move, R: reset",
-                          titleFrames / (now - titleTime), quality.level + 1);
+            char title[256];
+            std::snprintf(title, sizeof title, "%s | %.0f fps | 화질 %d (1-4) | M: 다음 맵 | F: %s | C: %s | R: 처음 위치", mapName(map),
+                          titleFrames / (now - titleTime), quality.level + 1, player.flying() ? "걷기" : "날기",
+                          player.flying() ? "내려가기, Space: 올라가기" : "앉기");
             glfwSetWindowTitle(win, title);
             titleTime = now;
             titleFrames = 0;
