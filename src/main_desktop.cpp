@@ -14,7 +14,21 @@
 #include "quality.h"
 #include "renderer.h"
 
+#ifdef _WIN32  // windows.h는 OpenGL 선언과 겹치므로 필요한 함수만 적습니다.
+extern "C" __declspec(dllimport) unsigned long __stdcall GetConsoleProcessList(unsigned long*, unsigned long);
+extern "C" __declspec(dllimport) int __stdcall FreeConsole(void);
+#endif
+
 namespace {
+
+// 더블클릭으로 켜면 Windows가 검은 콘솔 창을 함께 띄우고, 그 창을 닫으면 게임도 꺼집니다.
+// 게임만 쓰는 콘솔이면 미리 떼어 내 닫습니다. 터미널에서 실행했다면 그대로 둡니다.
+void closeOwnConsole() {
+#ifdef _WIN32
+    unsigned long ids[2];
+    if (GetConsoleProcessList(ids, 2) == 1) FreeConsole();
+#endif
+}
 
 struct Options {
     std::string shot;  // --shot 파일.ppm : 화면을 저장하고 종료
@@ -119,6 +133,7 @@ int main(int argc, char** argv) {
         return ok ? 0 : 1;
     }
 
+    closeOwnConsole();
     glfwSwapInterval(1);
     Quality quality;
     struct Events {
