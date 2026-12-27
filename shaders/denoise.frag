@@ -36,16 +36,21 @@ void main() {
     fadeS *= uStep == 1 ? mix(0.3, 1.0, smoothstep(0.02, 0.15, g.w)) : smoothstep(0.02 * float(uStep), 0.08 * float(uStep), g.w);
 
     // 먼저 이웃의 평균과 최댓값을 구합니다. 혼자 튀는 점을 기준으로 삼지 않기 위해서입니다.
-    vec2 mean = vec2(0.0), peak = vec2(0.0), total = vec2(1e-4);   // x = 확산광, y = 반사광
+    vec2 mean = vec2(0.0), peak = vec2(0.0), total = vec2(1e-4), alike = vec2(0.0);   // x = 확산광, y = 반사광
     for (int i = 0; i < 9; i++) {
         vec2 w = neighbor(i, px, g, t);
         vec2 l = vec2(luminance(texelFetch(uDiffuse, t, 0).rgb), luminance(texelFetch(uSpecular, t, 0).rgb));
         mean += l * w;
         total += w;
         peak = max(peak, l * step(0.1, w));
+        alike = max(alike, step(0.1, w));
     }
     mean /= total;
-    vec2 fade = vec2(fadeD, fadeS), own = vec2(luminance(d.rgb), luminance(s.rgb));
+    // 가는 봉처럼 닮은 이웃이 없는 곳은 비교할 기준이 없으므로 자기 값을 그대로 믿습니다.
+    vec2 self = vec2(luminance(d.rgb), luminance(s.rgb));
+    peak = mix(self, peak, alike);
+    mean = mix(self, mean, alike);
+    vec2 fade = vec2(fadeD, fadeS), own = self;
     vec2 cut = mix(vec2(1.0), min(vec2(1.0), (peak + 1e-4) / (own + 1e-4)), fade);
     vec3 sumD = d.rgb * cut.x, sumS = s.rgb * cut.y;
     vec2 ref = mix(own * cut, mean, 0.5);

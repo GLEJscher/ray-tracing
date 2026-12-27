@@ -15,7 +15,7 @@ add_custom_command(
           -P ${CMAKE_SOURCE_DIR}/cmake/embed_shaders.cmake
   DEPENDS ${SHADERS} cmake/embed_shaders.cmake)
 
-set(COMMON src/gl.cpp src/scene.cpp src/map_alley.cpp src/map_station.cpp src/map_garden.cpp
+set(COMMON src/gl.cpp src/scene.cpp src/materials.cpp src/kit.cpp src/map_alley.cpp src/map_station.cpp src/map_garden.cpp
     src/neon_signs.cpp src/player.cpp src/renderer.cpp ${SHADER_HEADER})
 
 if(EMSCRIPTEN)

@@ -29,7 +29,7 @@ void pushOut(Vec3& p, float x, float z, float r) {
 // 부딪힌 방향으로만 밀기 때문에 벽을 따라 자연스럽게 미끄러집니다. step보다 낮은 턱은 무시합니다.
 void collide(Vec3& p, float height, float step, const Scene& scene) {
     float head = p.y + height;
-    for (const Box& b : scene.boxes) {
+    for (const Box& b : scene.solids) {
         if (bottom(b) >= head || top(b) <= p.y + step) continue;
         float dx = p.x - b.center.x, dz = p.z - b.center.z;
         float cx = std::clamp(dx, -b.half.x, b.half.x), cz = std::clamp(dz, -b.half.z, b.half.z);
@@ -61,14 +61,14 @@ void collide(Vec3& p, float height, float step, const Scene& scene) {
 // 발밑에서 디딜 수 있는 가장 높은 면
 float support(const Vec3& p, float step, const Scene& scene) {
     float y = 0;
-    for (const Box& b : scene.boxes)
+    for (const Box& b : scene.solids)
         if (top(b) <= p.y + step && top(b) > y && gap2(p, b) < RADIUS * RADIUS * 0.5f) y = top(b);
     return y;
 }
 
 // 그 높이로 서 있을 자리가 있는지
 bool fits(const Vec3& p, float height, const Scene& scene) {
-    for (const Box& b : scene.boxes)
+    for (const Box& b : scene.solids)
         if (top(b) > p.y + STEP && bottom(b) < p.y + height && gap2(p, b) < RADIUS * RADIUS * 0.9f) return false;
     return true;
 }
@@ -176,9 +176,12 @@ void Player::fly(const Input& in, const Scene& scene, float dt) {
         keepInside(pos_, scene);
         float dy = vel_.y * dt / steps;
         pos_.y = std::clamp(pos_.y + dy, 0.0f, scene.env.hi.y);
-        for (const Box& b : scene.boxes) {  // 천장과 지붕
+        for (const Box& b : scene.solids) {  // 천장과 지붕
             if (bottom(b) >= pos_.y + height || top(b) <= pos_.y || gap2(pos_, b) >= RADIUS * RADIUS * 0.98f) continue;
-            pos_.y = dy > 0 ? bottom(b) - height : top(b);
+            // 방금 살짝 파고든 면으로만 되돌립니다. 벽 옆면에 스친 것이라면 꼭대기로 튀어 오르지 않게 둡니다.
+            float up = top(b) - pos_.y, down = pos_.y + height - bottom(b);
+            if (std::min(up, down) > 0.25f) continue;
+            pos_.y = up < down || bottom(b) < height ? top(b) : bottom(b) - height;
             vel_.y = 0;
         }
     }

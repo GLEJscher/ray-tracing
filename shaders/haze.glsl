@@ -11,7 +11,7 @@ vec3 hazeFrom(int row, vec3 ro, vec3 rd, float t) {
 // 화면에 바로 보이는 안개: 모든 조명
 vec3 haze(vec3 ro, vec3 rd, float t) {
     vec3 sum = vec3(0.0);
-    for (int i = 0; i < uCount.z; i++) sum += hazeFrom(uStart.z + i, ro, rd, t);
+    for (int i = 0; i < uRow.z; i++) sum += hazeFrom(uRow.y + i, ro, rd, t);
     return sum * uHaze;
 }
 // 반사 속의 안개: 가까운 조명만
@@ -21,7 +21,7 @@ vec3 hazeNear(vec3 ro, vec3 rd, float t) {
     for (int i = 0; i < 16; i++) {
         int light = int(fetchRow(i >> 2, cell)[i & 3]);
         if (light < 0) break;
-        sum += hazeFrom(uStart.z + light, ro, rd, t);
+        sum += hazeFrom(uRow.y + light, ro, rd, t);
     }
     return sum * uHaze;
 }

@@ -134,6 +134,8 @@ int main(int argc, char** argv) {
     }
 
     closeOwnConsole();
+    const GLFWvidmode* mode = glfwGetVideoMode(glfwGetPrimaryMonitor());
+    const float refresh = mode && mode->refreshRate > 0 ? (float)mode->refreshRate : 60.0f;
     glfwSwapInterval(1);
     Quality quality;
     struct Events {
@@ -199,6 +201,8 @@ int main(int argc, char** argv) {
 
         player.update(in, scene, dt);
         quality.update(dt);
+        // 멈춰 있을 때는 해상도를 건드리지 않습니다. 쌓아 둔 빛이 아깝고, 바뀌는 순간이 눈에 띕니다.
+        quality.fit(renderer.gpuMs(), 1000.0f / refresh, renderer.samples() > 60, dt);
         renderer.setBounces(quality.bounces());
         int w, h;
         glfwGetFramebufferSize(win, &w, &h);
@@ -212,8 +216,8 @@ int main(int argc, char** argv) {
         titleFrames++;
         if (now - titleTime > 0.5) {
             char title[256];
-            std::snprintf(title, sizeof title, "%s | %.0f fps | 화질 %d (1-4) | M: 다음 맵 | F: %s | C: %s | R: 처음 위치", mapName(map),
-                          titleFrames / (now - titleTime), quality.level + 1, player.flying() ? "걷기" : "날기",
+            std::snprintf(title, sizeof title, "%s | %.0f fps | 화질 %d (1-4), 계산 %dx%d | M: 다음 맵 | F: %s | C: %s | R: 처음 위치", mapName(map),
+                          titleFrames / (now - titleTime), quality.level + 1, renderer.traceWidth(), renderer.traceHeight(), player.flying() ? "걷기" : "날기",
                           player.flying() ? "내려가기, Space: 올라가기" : "앉기");
             glfwSetWindowTitle(win, title);
             titleTime = now;

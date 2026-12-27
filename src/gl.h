@@ -27,16 +27,28 @@ enum : GLenum {
     GL_RED = 0x1903, GL_RGB = 0x1907, GL_RGBA = 0x1908, GL_NEAREST = 0x2600, GL_LINEAR = 0x2601,
     GL_TEXTURE_MAG_FILTER = 0x2800, GL_TEXTURE_MIN_FILTER = 0x2801, GL_TEXTURE_WRAP_S = 0x2802,
     GL_TEXTURE_WRAP_T = 0x2803, GL_CLAMP_TO_EDGE = 0x812F, GL_R8 = 0x8229, GL_TEXTURE0 = 0x84C0,
-    GL_RGBA32F = 0x8814, GL_RGBA16F = 0x881A, GL_FRAGMENT_SHADER = 0x8B30, GL_VERTEX_SHADER = 0x8B31,
+    GL_RGBA32F = 0x8814, GL_RGBA32UI = 0x8D70, GL_RGBA_INTEGER = 0x8D99, GL_UNSIGNED_INT = 0x1405, GL_RGBA16F = 0x881A, GL_FRAGMENT_SHADER = 0x8B30, GL_VERTEX_SHADER = 0x8B31,
     GL_COMPILE_STATUS = 0x8B81, GL_LINK_STATUS = 0x8B82, GL_COLOR_ATTACHMENT0 = 0x8CE0,
     GL_FRAMEBUFFER = 0x8D40, GL_FRAMEBUFFER_COMPLETE = 0x8CD5, GL_PACK_ALIGNMENT = 0x0D05,
     GL_UNPACK_ALIGNMENT = 0x0CF5, GL_BLEND = 0x0BE2, GL_ONE = 1,
+    GL_TEXTURE_2D_ARRAY = 0x8C1A, GL_RGBA8 = 0x8058, GL_LINEAR_MIPMAP_LINEAR = 0x2703, GL_REPEAT = 0x2901,
+    GL_READ_FRAMEBUFFER = 0x8CA8, GL_DRAW_FRAMEBUFFER = 0x8CA9, GL_COLOR_BUFFER_BIT = 0x4000,
+    GL_TIME_ELAPSED = 0x88BF, GL_QUERY_RESULT = 0x8866, GL_QUERY_RESULT_AVAILABLE = 0x8867, GL_NONE = 0,
 };
 
 // X(반환형, 이름, 인자): 실제로 쓰는 함수만 불러옵니다.
 #define GL_FUNCTIONS(X)                                                                            \
     X(void, ActiveTexture, (GLenum))                                                               \
     X(void, AttachShader, (GLuint, GLuint))                                                        \
+    X(void, BeginQuery, (GLenum, GLuint))                                                          \
+    X(void, BlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum)) \
+    X(void, EndQuery, (GLenum))                                                                    \
+    X(void, FramebufferTextureLayer, (GLenum, GLenum, GLuint, GLint, GLint))                       \
+    X(void, GenQueries, (GLsizei, GLuint*))                                                        \
+    X(void, GenerateMipmap, (GLenum))                                                              \
+    X(void, GetQueryObjectuiv, (GLuint, GLenum, GLuint*))                                          \
+    X(void, ReadBuffer, (GLenum))                                                                  \
+    X(void, TexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
     X(void, BindFramebuffer, (GLenum, GLuint))                                                     \
     X(void, BindTexture, (GLenum, GLuint))                                                         \
     X(void, BindVertexArray, (GLuint))                                                             \

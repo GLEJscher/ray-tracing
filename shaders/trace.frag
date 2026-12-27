@@ -18,11 +18,6 @@ float rnd() {   // PCG 난수
     return float((w >> 22u) ^ w) * (1.0 / 4294967296.0);
 }
 
-void basis(vec3 n, out vec3 t, out vec3 b) {
-    float s = n.z >= 0.0 ? 1.0 : -1.0, a = -1.0 / (s + n.z), c = n.x * n.y * a;
-    t = vec3(1.0 + s * n.x * n.x * a, s * c, -s * n.x);
-    b = vec3(c, s + n.y * n.y * a, -n.y);
-}
 vec3 cosineDirection(vec3 n) {
     vec3 t, b;
     basis(n, t, b);
@@ -88,21 +83,24 @@ struct LightSample {
     float pdf;            // 입체각 기준 확률 밀도. 0이면 닿지 않음
 };
 
-// 조명 하나를 골라 그 위의 한 점을 뽑습니다. total에는 가중치의 합을 돌려줍니다.
-LightSample sampleLight(vec3 p, vec3 n, out float total) {
+// 조명 하나를 골라 그 위의 한 점을 뽑습니다. total에는 가중치의 합, main에는 빛이 주로 오는 방향을 돌려줍니다.
+LightSample sampleLight(vec3 p, vec3 n, out float total, out vec3 main) {
     LightSample s = LightSample(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 0, 0.0);
     total = 0.0;
+    main = vec3(0.0);
     int chosen = -1;
     float chosenW = 0.0, u = rnd();
     int cell = lightCell(p);
     for (int i = 0; i < 16; i++) {   // 가중치에 비례해서 하나 뽑기. 난수 하나를 늘여 가며 다시 씁니다.
         int light = int(fetchRow(i >> 2, cell)[i & 3]);
         if (light < 0) break;
-        float w = lightWeight(uStart.z + light, p, n);
+        float w = lightWeight(uRow.y + light, p, n);
         if (w <= 0.0) continue;
         total += w;
+        vec4 at = fetchRow(0, uRow.y + light);
+        main += w * (at.w > 3.5 ? at.xyz : normalize(at.xyz - p));
         float k = w / total;
-        if (u < k) { chosen = uStart.z + light; chosenW = w; u /= k; }
+        if (u < k) { chosen = uRow.y + light; chosenW = w; u /= k; }
         else u = (u - k) / (1.0 - k);
     }
     if (chosen < 0) return s;
@@ -157,7 +155,7 @@ float lightPdf(vec3 p, vec3 n, float total, Hit hit, vec3 rd) {
     int cell = lightCell(p);
     for (int i = 0; i < 16 && !listed; i++) listed = int(fetchRow(i >> 2, cell)[i & 3]) == light;
     if (!listed) return 0.0;
-    int row = uStart.z + light, shape = int(fetchRow(0, row).w);
+    int row = uRow.y + light, shape = int(fetchRow(0, row).w);
     vec3 h = fetchRow(1, row).xyz, an = abs(hit.n);
     float area = PI * h.x * h.x, cosL = 1.0;
     if (shape < 3) {
@@ -180,12 +178,14 @@ void main() {
 
     vec3 ro = uCamPos, rd = cameraRay(gl_FragCoord.xy + uJitter, uSize);
     vec3 diffuse = vec3(0.0), specular = vec3(0.0), through = vec3(1.0);
+    float cap = 6.0;   // 두 번째부터의 표면이 한 번에 보탤 수 있는 빛. 어두운 유리에 비친 곳은 더 낮춰 흰 점을 막습니다.
     vec3 base = vec3(1.0);        // 첫 표면의 색. 빛과 따로 내보내고, 여기서는 중요도 판단에만 씁니다.
     bool viaSpecular = true;      // 첫 표면에서 반사 쪽으로 간 경로인지
     float reflected = 0.0, flatness = 1.0;
     // 직전에 튕긴 방식. 음수: 거울처럼 또렷한 반사, 0: 확산, 양수: 거친 반사의 확률 밀도
     float lobe = -1.0, total = 0.0;
     vec3 lastP = ro, lastN = rd;
+    float travel = 0.0;           // 지금까지 온 거리
     oGuide = vec4(0.0, 0.0, FAR, 1.0);
     oSurface = vec4(0.0, 0.0, 0.0, 1.0);
 
@@ -204,6 +204,7 @@ void main() {
             break;
         }
         vec3 p = ro + rd * hit.t;
+        travel += hit.t;
 
         if (hit.mat == MAT_GLASS) {
             if (first) { oGuide = vec4(packNormal(hit.n), hit.t, 0.0); flatness = 0.0; }
@@ -221,13 +222,13 @@ void main() {
             continue;
         }
 
-        Surface s = surfaceAt(hit, p);
+        Surface s = surfaceAt(hit, p, rd, travel * uPixel * (first ? 1.0 : (lobe < 0.0 ? 2.0 : 8.0)));
         if (first) {
             oGuide = vec4(packNormal(hit.n), hit.t, s.rough);
             bool glows = max(s.emission.r, max(s.emission.g, s.emission.b)) > 0.0 || hit.mat >= MAT_GLOW;
             if (!s.metal && !glows) base = s.albedo;
             oSurface = glows ? vec4(s.emission, 1.0) : vec4(s.metal ? vec3(0.0) : s.albedo, 0.0);
-            flatness = hit.mat == MAT_MIRROR || hit.mat == MAT_SHUTTER ? 0.0 : 1.0;
+            flatness = hit.mat == MAT_MIRROR || hit.shape == SPHERE ? 0.0 : 1.0;
         } else {
             if (hit.mat < MAT_GLOW || lobe < 0.0) add += s.emission;
             else if (lobe > 0.0) {   // 조명을 직접 겨냥한 표본과 겹치지 않게 비율을 나눕니다.
@@ -240,7 +241,7 @@ void main() {
         }
         if (hit.mat >= MAT_GLOW) break;
 
-        ro = p + hit.n * 1e-3;
+        ro = p + hit.g * 1e-3;
         gLeafSkip = hit.mat == MAT_FOLIAGE ? 1.6 : 0.0;
         float cosV = clamp(-dot(rd, s.n), 0.0, 1.0);
         float fresnel = s.f0 + (1.0 - s.f0) * pow(1.0 - cosV, 5.0) * (1.0 - 0.7 * s.rough);
@@ -260,15 +261,22 @@ void main() {
         // 조명을 직접 겨냥하기. 그림자 광선 하나를 확산광과 거친 반사가 함께 씁니다.
         total = 0.0;
         if (!s.metal || rough) {
-            LightSample l = sampleLight(ro, hit.n, total);
-            float cosS = dot(s.n, l.dir);
+            vec3 main;
+            LightSample l = sampleLight(ro, hit.n, total, main);
+            float cosS = max(dot(hit.n, l.dir), 0.0);
+            if (first && !s.metal && dot(main, main) > 0.0 && hit.mat != MAT_FOLIAGE) {
+                // 요철의 명암. 빛은 뒤에서 부드럽게 섞으므로, 잔무늬의 명암은 잡음 없는 방법으로 표면 색에 넣습니다.
+                main = normalize(main);
+                float relief = clamp((max(dot(s.n, main), 0.0) + 0.22) / (max(dot(hit.n, main), 0.0) + 0.22), 0.25, 1.9);
+                oSurface.rgb *= oSurface.a < 0.5 ? relief : 1.0;
+            }
             if (l.pdf > 0.0 && cosS > 0.0) {
-                vec3 d = min(through * scatter * l.radiance * (cosS / PI / l.pdf), vec3(first ? 60.0 : 6.0));
+                vec3 d = min(through * scatter * l.radiance * (cosS / PI / l.pdf), vec3(first ? 60.0 : cap));
                 vec3 g = vec3(0.0);
                 if (rough && pick > 0.0) {
                     float lobePdf = glossyPdf(s.n, -rd, l.dir, s.rough);
                     bool moon = l.row < 0;
-                    vec3 e = moon ? l.radiance : emissionAt(l.row, int(fetchRow(0, l.row).w), l.point, l.normal);
+                    vec3 e = moon ? l.radiance : emissionAt(l.row, int(fetchRow(0, l.row).w), l.point, l.normal, l.dir);
                     g = min(through * reflectance * e * (lobePdf / (l.pdf + (moon ? 0.0 : pick * lobePdf))), vec3(6.0));
                 }
                 if (first) { diffuse += d; specular += g; }
@@ -276,7 +284,8 @@ void main() {
                 else diffuse += d + g;
             }
         }
-        if (bounce + 1 == uBounces) break;
+        // 퍼진 빛은 거울에 비친 빛보다 한 번 덜 따라갑니다. 네 번째 확산광은 눈에 띄지 않습니다.
+        if (bounce + 1 >= (lobe < 0.0 ? uBounces : min(uBounces, 3))) break;
 
         lastP = ro;
         lastN = hit.n;
@@ -285,19 +294,22 @@ void main() {
         if (mirror) {
             vec3 v = -rd;
             through *= reflectance / pick;
+            if (first) cap = 4.0 * max(through.r, max(through.g, through.b));
             rd = reflect(rd, glossyNormal(s.n, s.rough));
             lobe = rough ? pick * glossyPdf(s.n, v, rd, s.rough) : -1.0;
         } else {
             through *= scatter / (1.0 - pick);
-            rd = cosineDirection(s.n);
+            rd = cosineDirection(hit.n);
             lobe = 0.0;
         }
-        if (dot(rd, hit.n) <= 0.0) break;
+        if (dot(rd, hit.g) <= 0.0) break;
+        // 빛이 한 번 퍼지고 나면 작은 물체는 티가 나지 않으므로 가벼운 나무로 갈아탑니다.
+        if (!mirror || s.rough > 0.2) gRoot = uCoarse;
         // 화면에 거의 보태지 못할 경로는 확률적으로 일찍 끝냅니다. 남은 경로를 그만큼 키워 평균은 같습니다.
         // 눈에 바로 보이는 반사는 끊으면 점으로 드러나므로 그대로 둡니다.
         if (first && mirror) continue;
         vec3 value = through * (viaSpecular ? vec3(1.0) : base);
-        float keep = min(1.0, max(value.r, max(value.g, value.b)) * 2.5);
+        float keep = min(1.0, max(value.r, max(value.g, value.b)) * 1.6);
         if (rnd() >= keep) break;
         through /= keep;
     }
