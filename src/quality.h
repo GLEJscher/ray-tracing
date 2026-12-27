@@ -26,7 +26,7 @@ struct Quality {
         float next = fit_;
         if (smooth_ > budget * 1.15f) next *= std::sqrt(budget * 0.85f / smooth_);  // 많이 모자라면 한 번에 맞춥니다.
         else if (smooth_ > budget * 0.90f) next -= 0.04f;
-        else if (smooth_ < budget * 0.70f) next += 0.04f;
+        else if (smooth_ < budget * 0.73f) next += 0.04f;
         next = next < 0.6f ? 0.6f : next > 1 ? 1 : next;
         if (next == fit_) return;
         fit_ = next;

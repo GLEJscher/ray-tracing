@@ -386,7 +386,7 @@ Scene buildStation() {
 
     Environment& e = b.s.env;
     e.floor = MAT_GRAVEL;
-    e.haze = 0.00022f;
+    e.haze = 0.00006f;
     e.exposure = 1.75f;
     e.spawn = {1.4f, FLOOR, 21.5f};
     e.spawnYaw = -0.12f;

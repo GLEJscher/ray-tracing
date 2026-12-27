@@ -330,7 +330,7 @@ Scene buildGarden() {
     e.skyLow = {0.060f, 0.085f, 0.150f};
     e.skyHigh = {0.008f, 0.014f, 0.040f};
     e.stars = 1;
-    e.haze = 0.0009f;
+    e.haze = 0.00035f;
     e.exposure = 2.1f;
     e.floor = MAT_GARDEN;
     e.spawn = {0.2f, 0, 17.5f};

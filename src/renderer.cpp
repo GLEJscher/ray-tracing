@@ -504,6 +504,7 @@ void Renderer::render(const Camera& cam, int outW, int outH, float scale) {
             begin(bloom_, &blur_[i], blur_[i].w, blur_[i].h);
             bind("uColor", 0, i == 0 ? resolved_[cur_].tex[0] : blur_[i - 1].tex[0]);
             uniform("uUp", 0);
+            uniform("uFirst", (int)(i == 0));
             draw();
         }
         glEnable(GL_BLEND);
@@ -522,6 +523,7 @@ void Renderer::render(const Camera& cam, int outW, int outH, float scale) {
     bind("uColor", 0, resolved_[cur_].tex[0]);
     bind("uBloom", 1, blur_[0].tex[0]);
     uniform("uExposure", env_.exposure);
+    uniform("uSharp", 0.17f + 0.04f * std::max(0.0f, 1 - samples_ / 30.0f));  // 움직일 때 조금 더 또렷하게
     draw();
 #ifndef __EMSCRIPTEN__
     if (timed) glEndQuery(GL_TIME_ELAPSED);

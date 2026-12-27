@@ -404,7 +404,7 @@ Scene buildAlley() {
     buildSkyline(b);
     Environment& e = b.s.env;
     e.wet = 1;
-    e.haze = 0.0009f;
+    e.haze = 0.00035f;
     e.exposure = 2.3f;
     e.lo = {-34, 0, -88};
     e.hi = {34, 42, 32};

@@ -33,8 +33,8 @@ void main() {
     ivec2 c = ivec2(floor(s + 0.5)), hi = ivec2(uRender) - 1;
     float ratio = uSize.y / uRender.y;
 
-    vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0);
-    float total = 0.0, nearest = 1e9;
+    vec3 sum = vec3(0.0), wide = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0);
+    float total = 0.0, wideTotal = 0.0, nearest = 1e9;
     ivec2 closest = clamp(c, ivec2(0), hi);
     for (int y = -1; y <= 1; y++)
         for (int x = -1; x <= 1; x++) {
@@ -44,6 +44,10 @@ void main() {
             float w = exp(-2.3 * dot(d, d));
             sum += v * w;
             total += w;
+            d /= ratio;
+            w = exp(-2.0 * dot(d, d));
+            wide += v * w;
+            wideTotal += w;
             m1 += v;
             m2 += v * v;
             float z = texelFetch(uGuide, t, 0).z;
@@ -51,7 +55,8 @@ void main() {
         }
     vec3 now = sum / max(total, 1e-6);
     float gain = clamp(total, 0.02, 1.0);
-    if (uReset == 1) { oColor = vec4(expand(fromYCoCg(now)), gain); return; }
+    wide /= wideTotal;   // 과거 그림이 없을 때 쓰는 매끄러운 값. 가까운 표본 하나만 쓰면 계단이 보입니다.
+    if (uReset == 1) { oColor = vec4(expand(fromYCoCg(wide)), gain); return; }
 
     if (uMoving == 0) {
         vec4 h = texelFetch(uHistory, ivec2(gl_FragCoord.xy), 0);
@@ -65,7 +70,7 @@ void main() {
     float dist = nearest < 0.9 * texelFetch(uGuide, own, 0).z ? nearest : texelFetch(uColor, own, 0).a;
     vec2 pos = prevPosition(uCamPos + cameraRay(gl_FragCoord.xy, uSize) * dist, uSize);
     if (any(lessThan(pos, vec2(0.0))) || any(greaterThan(pos, uSize))) {
-        oColor = vec4(expand(fromYCoCg(now)), gain);
+        oColor = vec4(expand(fromYCoCg(wide)), gain);
         return;
     }
     vec4 h = sharpSample(pos);
@@ -73,7 +78,12 @@ void main() {
     m1 /= 9.0;
     vec3 sigma = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)) * 1.25 + 1e-4;
     vec3 off = toYCoCg(squash(h.rgb)) - m1, k = abs(off / sigma);
-    vec3 old = m1 + off / max(1.0, max(k.x, max(k.y, k.z)));
-    float n = min(h.a, 10.0) + gain;
+    float miss = max(1.0, max(k.x, max(k.y, k.z)));
+    vec3 old = m1 + off / miss;
+    // 과거가 많이 틀렸으면 덜 믿고, 믿을 과거가 없을수록 매끄러운 값을 씁니다.
+    // 오래 모을수록 옮겨 그리기가 되풀이되어 흐려지므로 짧게 모읍니다.
+    float past = min(h.a, 5.0) / (0.5 + 0.5 * miss);
+    now = mix(wide, now, clamp(past * 0.4, 0.0, 1.0));
+    float n = past + gain;
     oColor = vec4(expand(fromYCoCg(mix(old, now, gain / n))), n);
 }

@@ -222,7 +222,7 @@ void main() {
             continue;
         }
 
-        Surface s = surfaceAt(hit, p, rd, travel * uPixel * (first ? 1.0 : (lobe < 0.0 ? 2.0 : 8.0)));
+        Surface s = surfaceAt(hit, p, rd, travel * uPixel * (first ? 0.65 : (lobe < 0.0 ? 2.0 : 8.0)));
         if (first) {
             oGuide = vec4(packNormal(hit.n), hit.t, s.rough);
             bool glows = max(s.emission.r, max(s.emission.g, s.emission.b)) > 0.0 || hit.mat >= MAT_GLOW;
