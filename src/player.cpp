@@ -4,7 +4,7 @@
 
 namespace {
 constexpr float EYE_HEIGHT = 1.65f, RADIUS = 0.32f;
-constexpr float WALK = 2.6f, RUN = 5.2f, MOUSE_SPEED = 0.0022f, KEY_TURN = 1.8f;
+constexpr float WALK = 3.0f, RUN = 6.8f, MOUSE_SPEED = 0.0018f, KEY_TURN = 1.8f;
 
 // 플레이어(원기둥)가 상자를 파고들었으면 바깥으로 밀어냅니다.
 // 부딪힌 방향으로만 밀기 때문에 벽을 따라 자연스럽게 미끄러집니다.
@@ -44,7 +44,7 @@ void Player::update(const Input& in, const Scene& scene, float dt) {
     float f = (float)(in.forward - in.back), s = (float)(in.right - in.left);
     float len = std::max(1.0f, std::hypot(f, s)), speed = (in.run ? RUN : WALK) / len;
     Vec3 want{(std::sin(yaw_) * f + std::cos(yaw_) * s) * speed, 0, (-std::cos(yaw_) * f + std::sin(yaw_) * s) * speed};
-    vel_ = vel_ + (want - vel_) * (1 - std::exp(-12 * dt));
+    vel_ = vel_ + (want - vel_) * (1 - std::exp(-16 * dt));
     // 완전히 멈춰야 화면이 선명하게 누적되므로 아주 느린 속도는 0으로 만듭니다.
     if (f == 0 && s == 0 && std::hypot(vel_.x, vel_.z) < 0.03f) vel_ = {};
     if (vel_.x == 0 && vel_.z == 0) return;

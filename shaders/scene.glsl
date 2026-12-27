@@ -80,68 +80,60 @@ vec3 safeInverse(vec3 rd) {
     return 1.0 / mix(rd, vec3(1e-7), lessThan(abs(rd), vec3(1e-7)));
 }
 
+// 묶음은 앞에서부터 차례로 훑습니다. 경계 상자를 빗나가면 그 안쪽을 통째로 건너뛰고 skip 위치로 갑니다.
+// 묶음 한 줄: (lo, 첫 물체 줄), (hi, 물체 수), (skip, 물체 종류 0=상자 1=캡슐 2=구)
+
 // 가장 가까운 교차점
 Hit intersect(vec3 ro, vec3 rd) {
-    Hit hit = Hit(FAR, vec3(0.0), -2, -1);
-    vec3 inv = safeInverse(rd);
+    vec3 inv = safeInverse(rd), e;
+    float best = FAR;
+    int row = -2, kind = -1;
+    if (rd.y < 0.0 && ro.y > 0.0) { best = -ro.y / rd.y; row = -1; }
 
-    if (rd.y < 0.0 && ro.y > 0.0) {
-        hit = Hit(-ro.y / rd.y, vec3(0.0, 1.0, 0.0), -1, MAT_ASPHALT);
-    }
-    for (int g = 0; g < uCount.w; g++) {
+    for (int g = 0; g < uCount.w;) {
         vec4 lo = fetchRow(0, uStart.w + g), hi = fetchRow(1, uStart.w + g);
-        if (!hitBounds(ro, inv, lo.xyz, hi.xyz, hit.t)) continue;
-        int first = int(lo.w), last = first + int(hi.w);
+        vec2 link = fetchRow(2, uStart.w + g).xy;
+        if (!hitBounds(ro, inv, lo.xyz, hi.xyz, best)) { g = int(link.x); continue; }
+        g++;
+        int first = int(lo.w), last = first + int(hi.w), type = int(link.y);
         for (int i = first; i < last; i++) {
-            vec4 c = fetchRow(0, i), h = fetchRow(1, i);
-            vec3 e;
-            float t = hitBox(ro, inv, c.xyz, h.xyz, e);
-            if (t < hit.t) {
-                vec3 n = -sign(rd) * step(e.yzx, e.xyz) * step(e.zxy, e.xyz);
-                hit = Hit(t, normalize(n), i, int(c.w));
-            }
+            vec4 a = fetchRow(0, i), b = fetchRow(1, i);
+            float t = type == 0 ? hitBox(ro, inv, a.xyz, b.xyz, e)
+                    : (type == 1 ? hitCapsule(ro, rd, a.xyz, b.xyz, b.w) : hitSphere(ro, rd, a.xyz, b.x));
+            if (t < best) { best = t; row = i; kind = type; }
         }
     }
-    for (int i = uStart.x; i < uStart.x + uCount.x; i++) {
-        vec4 a = fetchRow(0, i), b = fetchRow(1, i);
-        float t = hitCapsule(ro, rd, a.xyz, b.xyz, b.w);
-        if (t < hit.t) {
-            vec3 p = ro + rd * t - a.xyz, ba = b.xyz - a.xyz;
-            float k = clamp(dot(p, ba) / dot(ba, ba), 0.0, 1.0);
-            hit = Hit(t, normalize(p - ba * k), i, int(a.w));
-        }
-    }
-    for (int i = uStart.y; i < uStart.y + uCount.y; i++) {
-        vec4 c = fetchRow(0, i);
-        float r = fetchRow(1, i).x;
-        float t = hitSphere(ro, rd, c.xyz, r);
-        if (t < hit.t) hit = Hit(t, (ro + rd * t - c.xyz) / r, i, int(c.w));
-    }
-    return hit;
+    if (row == -2) return Hit(FAR, vec3(0.0), -2, -1);
+    if (row == -1) return Hit(best, vec3(0.0, 1.0, 0.0), -1, MAT_ASPHALT);
+    // 법선은 마지막에 찾은 물체 하나만 계산합니다.
+    vec4 a = fetchRow(0, row), b = fetchRow(1, row);
+    vec3 p = ro + rd * best - a.xyz, n;
+    if (kind == 0) {
+        hitBox(ro, inv, a.xyz, b.xyz, e);
+        n = normalize(-sign(rd) * step(e.yzx, e.xyz) * step(e.zxy, e.xyz));
+    } else if (kind == 1) {
+        vec3 ba = b.xyz - a.xyz;
+        n = normalize(p - ba * clamp(dot(p, ba) / dot(ba, ba), 0.0, 1.0));
+    } else n = p / b.x;
+    return Hit(best, n, row, int(a.w));
 }
 
 // 그림자 검사: 조명까지 막는 물체가 하나라도 있는지. 빛나는 물체와 유리는 통과시킵니다.
 bool occluded(vec3 ro, vec3 rd, float tmax) {
-    vec3 inv = safeInverse(rd);
-    for (int g = 0; g < uCount.w; g++) {
+    vec3 inv = safeInverse(rd), e;
+    for (int g = 0; g < uCount.w;) {
         vec4 lo = fetchRow(0, uStart.w + g), hi = fetchRow(1, uStart.w + g);
-        if (!hitBounds(ro, inv, lo.xyz, hi.xyz, tmax)) continue;
-        int first = int(lo.w), last = first + int(hi.w);
+        vec2 link = fetchRow(2, uStart.w + g).xy;
+        if (!hitBounds(ro, inv, lo.xyz, hi.xyz, tmax)) { g = int(link.x); continue; }
+        g++;
+        int first = int(lo.w), last = first + int(hi.w), type = int(link.y);
         for (int i = first; i < last; i++) {
-            vec4 c = fetchRow(0, i);
-            if (c.w >= 10.0) continue;
-            vec3 e;
-            if (hitBox(ro, inv, c.xyz, fetchRow(1, i).xyz, e) < tmax) return true;
+            vec4 a = fetchRow(0, i), b = fetchRow(1, i);
+            if (a.w >= 10.0 || int(a.w) == MAT_GLASS) continue;
+            float t = type == 0 ? hitBox(ro, inv, a.xyz, b.xyz, e)
+                    : (type == 1 ? hitCapsule(ro, rd, a.xyz, b.xyz, b.w) : hitSphere(ro, rd, a.xyz, b.x));
+            if (t < tmax) return true;
         }
-    }
-    for (int i = uStart.x; i < uStart.x + uCount.x; i++) {
-        vec4 a = fetchRow(0, i), b = fetchRow(1, i);
-        if (hitCapsule(ro, rd, a.xyz, b.xyz, b.w) < tmax) return true;
-    }
-    for (int i = uStart.y; i < uStart.y + uCount.y; i++) {
-        vec4 c = fetchRow(0, i);
-        if (int(c.w) != MAT_MIRROR) continue;
-        if (hitSphere(ro, rd, c.xyz, fetchRow(1, i).x) < tmax) return true;
     }
     return false;
 }

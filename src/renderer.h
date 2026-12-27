@@ -6,10 +6,10 @@
 #include "player.h"
 #include "scene.h"
 
-// 한 프레임의 흐름: 광선 추적 -> 누적 -> 잡음 제거 -> 빛 번짐 -> 화면 출력
+// 한 프레임의 흐름: 광선 추적 -> 누적 -> 잡음 제거 -> 합치기 -> 화면 해상도로 복원 -> 빛 번짐 -> 출력
 class Renderer {
 public:
-    static constexpr int MAX_SAMPLES = 3000;  // 이만큼 쌓이면 더 계산하지 않고 쉽니다.
+    static constexpr int MAX_SAMPLES = 800;  // 멈춘 채 이만큼 쌓이면 더 계산하지 않고 쉽니다.
 
     // 실패하면 false를 돌려주고 error()에 이유를 남깁니다.
     bool init(const Scene& scene);
@@ -22,28 +22,31 @@ public:
 private:
     struct Target {
         GLuint fbo = 0;
-        GLuint tex[2] = {0, 0};
+        GLuint tex[4] = {};
         int w = 0, h = 0;
     };
-    static constexpr int BLOOM_LEVELS = 5;
+    static constexpr int BLOOM_LEVELS = 6;
 
     GLuint compile(const std::string& fragment);
     void uploadScene(const Scene& scene);
-    bool makeTarget(Target& t, int w, int h, GLenum format0, GLenum format1, bool linear);
-    bool resize(int w, int h);
+    bool makeTarget(Target& t, int w, int h, int count, bool linear);
+    bool resize(int w, int h, int outW, int outH);
     void begin(GLuint program, const Target* target, int w, int h);
     void bind(const char* name, int unit, GLuint tex);
+    void setScene();
+    void setCamera(const Camera& cam);
     void uniform(const char* name, Vec3 v);
     void uniform(const char* name, int v);
     void uniform(const char* name, float v);
     void draw();
 
-    GLuint trace_ = 0, accumulate_ = 0, denoise_ = 0, bloom_ = 0, present_ = 0;
+    GLuint trace_ = 0, accumulate_ = 0, denoise_ = 0, composite_ = 0, resolve_ = 0, bloom_ = 0, present_ = 0;
     GLuint program_ = 0, vao_ = 0, sceneTex_ = 0, signTex_ = 0;
     int start_[4] = {}, count_[4] = {};
-    Target raw_[2], history_[2], filtered_[2], blur_[BLOOM_LEVELS];
+    Target raw_[2], light_[2], filtered_[2], merged_, resolved_[2], blur_[BLOOM_LEVELS];
     Camera prev_{};
-    int w_ = 0, h_ = 0, frame_ = 0, samples_ = 0, cur_ = 0, bounces_ = 5;
+    float jitter_[2] = {}, prevJitter_[2] = {};
+    int w_ = 0, h_ = 0, outW_ = 0, outH_ = 0, frame_ = 0, samples_ = 0, cur_ = 0, bounces_ = 5;
     bool reset_ = true, failed_ = false;
     std::string error_;
 };

@@ -8,7 +8,7 @@ vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) 
 void main() {
     vec2 uv = gl_FragCoord.xy / uSize;
     vec3 c = textureLod(uColor, uv, 0.0).rgb;
-    c = mix(c, textureLod(uBloom, uv, 0.0).rgb / 5.0, 0.13);
+    c = mix(c, textureLod(uBloom, uv, 0.0).rgb / 6.0, 0.13);
     vec2 v = uv - 0.5;
     c *= 1.0 - 0.75 * dot(v, v);
     c = aces(c * 1.9);

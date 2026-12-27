@@ -2,6 +2,8 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -16,7 +18,8 @@ namespace {
 
 struct Options {
     std::string shot;  // --shot 파일.ppm : 화면을 저장하고 종료
-    int frames = 200, w = 1280, h = 720;
+    int frames = 200, w = 1280, h = 720, level = Quality::LEVELS - 1;
+    float move = 0, side = 0, turn = 0;  // --motion: 이 속도로 움직이다가 --view 위치에 도착한 순간을 저장
     float x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
     bool placed = false;
 };
@@ -28,7 +31,11 @@ Options parse(int argc, char** argv) {
         if (is("--shot", 1)) o.shot = argv[++i];
         else if (is("--frames", 1)) o.frames = std::atoi(argv[++i]);
         else if (is("--size", 2)) o.w = std::atoi(argv[++i]), o.h = std::atoi(argv[++i]);
-        else if (is("--view", 5)) {  // x y z 좌우각 상하각(도)
+        else if (is("--quality", 1)) o.level = std::max(1, std::min(std::atoi(argv[++i]), (int)Quality::LEVELS)) - 1;
+        else if (is("--motion", 3)) {  // 앞(m/s) 옆(m/s) 회전(도/s)
+            float* v[] = {&o.move, &o.side, &o.turn};
+            for (float* p : v) *p = (float)std::atof(argv[++i]);
+        } else if (is("--view", 5)) {  // x y z 좌우각 상하각(도)
             float* v[] = {&o.x, &o.y, &o.z, &o.yaw, &o.pitch};
             for (float* p : v) *p = (float)std::atof(argv[++i]);
             o.placed = true;
@@ -82,8 +89,25 @@ int main(int argc, char** argv) {
     if (opt.placed) player.place({opt.x, opt.y, opt.z}, opt.yaw * 0.0174533f, opt.pitch * 0.0174533f);
 
     if (!opt.shot.empty()) {
-        renderer.setBounces(6);
-        for (int i = 0; i < opt.frames; i++) renderer.render(player.camera(), opt.w, opt.h, 1.0f);
+        Quality q;
+        q.choose(opt.level);
+        renderer.setBounces(q.bounces());
+        const int warmup = std::min(20, opt.frames / 2);
+        double start = 0;
+        unsigned char sync[4];
+        for (int i = 0; i < opt.frames; i++) {
+            if (i == warmup) {  // 셰이더 준비가 끝난 뒤부터 시간을 잽니다.
+                glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, sync);
+                start = glfwGetTime();
+            }
+            float t = (i - opt.frames + 1) / 60.0f, yaw = opt.yaw * 0.0174533f;
+            Vec3 pos{opt.x + (std::sin(yaw) * opt.move + std::cos(yaw) * opt.side) * t, opt.y,
+                     opt.z + (-std::cos(yaw) * opt.move + std::sin(yaw) * opt.side) * t};
+            if (opt.placed) player.place(pos, yaw + opt.turn * 0.0174533f * t, opt.pitch * 0.0174533f);
+            renderer.render(player.camera(), opt.w, opt.h, q.scale());
+        }
+        glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, sync);
+        std::printf("%.2f ms/frame\n", (glfwGetTime() - start) * 1000 / std::max(1, opt.frames - warmup));
         bool ok = renderer.error().empty() && saveScreen(opt.shot, opt.w, opt.h);
         if (!ok) std::fprintf(stderr, "저장 실패 %s\n", renderer.error().c_str());
         glfwTerminate();

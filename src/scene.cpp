@@ -7,6 +7,16 @@
 namespace {
 
 float axis(const Vec3& v, int i) { return i == 0 ? v.x : i == 1 ? v.y : v.z; }
+Vec3 least(Vec3 a, Vec3 b) { return {std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z)}; }
+Vec3 most(Vec3 a, Vec3 b) { return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)}; }
+
+// 종류별 물체의 최소/최대 모서리
+Vec3 low(const Box& b) { return b.center - b.half; }
+Vec3 high(const Box& b) { return b.center + b.half; }
+Vec3 low(const Capsule& c) { return least(c.a, c.b) - Vec3{c.radius, c.radius, c.radius}; }
+Vec3 high(const Capsule& c) { return most(c.a, c.b) + Vec3{c.radius, c.radius, c.radius}; }
+Vec3 low(const Sphere& s) { return s.center - Vec3{s.radius, s.radius, s.radius}; }
+Vec3 high(const Sphere& s) { return s.center + Vec3{s.radius, s.radius, s.radius}; }
 
 struct Builder {
     Scene s;
@@ -18,7 +28,7 @@ struct Builder {
 
     // 빛나는 얇은 상자 + 같은 자리의 사각형 조명. normalAxis: 0=x, 1=y, 2=z
     void panel(Vec3 c, Vec3 half, int normalAxis, int mat, Vec3 color, Vec3 radiance, float param = 0) {
-        s.boxes.push_back({c, half, mat, color, 0.5f, param});
+        s.boxes.push_back({c, half, mat, color, 0.5f, param, (int)s.lights.size()});
         s.lights.push_back({c, half, normalAxis, radiance});
     }
 
@@ -29,7 +39,7 @@ struct Builder {
 
     void lantern(Vec3 c, float r) {
         Vec3 color{1.0f, 0.22f, 0.06f};
-        s.spheres.push_back({c, r, MAT_LANTERN, color});
+        s.spheres.push_back({c, r, MAT_LANTERN, color, (int)s.lights.size()});
         s.lights.push_back({c, {r, 0, 0}, 3, color * 5.0f});
     }
 
@@ -45,35 +55,42 @@ struct Builder {
         }
     }
 
-    // 상자들을 공간적으로 반씩 나눠 6개 이하의 묶음으로 만듭니다.
-    void split(int begin, int end) {
-        Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
-        for (int i = begin; i < end; i++) {
-            Vec3 a = s.boxes[i].center - s.boxes[i].half, b = s.boxes[i].center + s.boxes[i].half;
-            lo = {std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z)};
-            hi = {std::max(hi.x, b.x), std::max(hi.y, b.y), std::max(hi.z, b.z)};
+    // 물체들을 공간적으로 반씩 나눠 가며 큰 묶음 안에 작은 묶음을 만듭니다.
+    // 물체가 늘어도 광선 하나가 검사할 양은 조금만 늘어납니다.
+    template <class T>
+    void split(std::vector<T>& v, int begin, int end, int kind) {
+        if (begin >= end) return;
+        Vec3 lo = low(v[begin]), hi = high(v[begin]);
+        for (int i = begin + 1; i < end; i++) {
+            lo = least(lo, low(v[i]));
+            hi = most(hi, high(v[i]));
         }
-        if (end - begin <= 6) {
-            s.groups.push_back({lo, hi, begin, end - begin});
-            return;
+        int self = (int)s.groups.size();
+        bool leaf = end - begin <= 3;
+        s.groups.push_back({lo, hi, begin, leaf ? end - begin : 0, kind, 0});
+        if (!leaf) {
+            Vec3 d = hi - lo;
+            int ax = d.x > d.y && d.x > d.z ? 0 : (d.y > d.z ? 1 : 2);
+            int mid = (begin + end) / 2;
+            std::nth_element(v.begin() + begin, v.begin() + mid, v.begin() + end, [ax](const T& p, const T& q) {
+                return axis(low(p) + high(p), ax) < axis(low(q) + high(q), ax);
+            });
+            split(v, begin, mid, kind);
+            split(v, mid, end, kind);
         }
-        Vec3 d = hi - lo;
-        int ax = d.x > d.y && d.x > d.z ? 0 : (d.y > d.z ? 1 : 2);
-        int mid = (begin + end) / 2;
-        std::nth_element(s.boxes.begin() + begin, s.boxes.begin() + mid, s.boxes.begin() + end,
-                         [ax](const Box& p, const Box& q) { return axis(p.center, ax) < axis(q.center, ax); });
-        split(begin, mid);
-        split(mid, end);
+        s.groups[self].skip = (int)s.groups.size();
     }
 
     void buildGroups() {
-        // 건물처럼 큰 상자는 묶음을 비대하게 만들므로 따로 모읍니다.
+        // 건물처럼 큰 상자는 묶음을 비대하게 만들므로 따로 모읍니다. 먼저 검사하면 뒤쪽을 많이 건너뜁니다.
         auto mid = std::partition(s.boxes.begin(), s.boxes.end(), [](const Box& b) {
             return std::max({b.half.x, b.half.y, b.half.z}) > 2.4f;
         });
         int big = (int)(mid - s.boxes.begin());
-        if (big > 0) split(0, big);
-        if (big < (int)s.boxes.size()) split(big, (int)s.boxes.size());
+        split(s.boxes, 0, big, 0);
+        split(s.boxes, big, (int)s.boxes.size(), 0);
+        split(s.spheres, 0, (int)s.spheres.size(), 2);
+        split(s.capsules, 0, (int)s.capsules.size(), 1);
     }
 };
 

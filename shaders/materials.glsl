@@ -27,11 +27,13 @@ float fbm(vec2 p) {
 void asphalt(vec3 p, inout Surface s) {
     float height = fbm(p.xz * 0.75 + 4.0);
     float puddle = smoothstep(0.50, 0.44, height + 0.05 * abs(p.x) - 0.05);
-    float grain = noise(p.xz * 90.0);
+    // 멀어서 한 픽셀보다 작아진 요철은 반짝이는 점으로만 보이므로 서서히 없앱니다.
+    float detail = exp(-distance(p, uCamPos) * 0.45);
+    float grain = mix(0.5, noise(p.xz * 90.0), detail);
     s.albedo = vec3(0.045, 0.046, 0.052) * (0.6 + 0.7 * grain) * mix(1.0, 0.35, puddle);
     s.f0 = 0.04;
     s.rough = mix(0.16 + 0.16 * noise(p.xz * 5.0), 0.004, puddle);
-    vec2 bump = vec2(noise(p.xz * 45.0) - 0.5, noise(p.xz * 45.0 + 19.0) - 0.5);
+    vec2 bump = vec2(noise(p.xz * 45.0) - 0.5, noise(p.xz * 45.0 + 19.0) - 0.5) * detail;
     vec2 ripple = vec2(noise(p.xz * 3.0 + 40.0) - 0.5, noise(p.xz * 3.0 + 71.0) - 0.5);
     s.n = normalize(vec3(0, 1, 0) + vec3(1, 0, 0) * mix(bump.x * 0.10, ripple.x * 0.012, puddle)
                                   + vec3(0, 0, 1) * mix(bump.y * 0.10, ripple.y * 0.012, puddle));
@@ -147,6 +149,22 @@ void shutter(vec3 p, inout Surface s) {
     s.albedo *= 0.65 + 0.35 * smoothstep(-1.0, -0.6, sin(a));
 }
 
+// 빛나는 물체의 한 점이 내는 빛
+vec3 emissionAt(int row, int mat, vec3 p, vec3 n) {
+    vec3 color = fetchRow(2, row).rgb, center = fetchRow(0, row).xyz, an = abs(n);
+    vec4 h = fetchRow(1, row);
+    vec3 q = (p - center) / max(h.xyz, vec3(1e-4));
+    vec2 face = an.x > 0.5 ? vec2(q.z * -n.x, q.y) : vec2(q.x * n.z, q.y);
+    vec2 faceHalf = an.x > 0.5 ? h.zy : h.xy;
+    if (mat == MAT_LANTERN) return color * (abs(n.y) > 0.88 ? 0.1 : 1.0 + 1.1 * smoothstep(0.1, 0.5, abs(fract(n.y * 5.0) - 0.5)));
+    if (mat == MAT_LAMP) return color * 10.0;
+    if (an.y > 0.5) return color * 0.05;
+    if (mat == MAT_SIGN) return min(an.x > 0.5 ? h.x : h.z, 0.06) < 0.055 && min(faceHalf.x, faceHalf.y) > 0.1
+                                    ? neon(row, face, color) : color * 0.05;
+    if (mat == MAT_SHOP) return shopWindow(face, faceHalf, color, h.w);
+    return vending(face, color, h.w);
+}
+
 Surface surfaceAt(Hit hit, vec3 p) {
     Surface s = Surface(vec3(0.5), vec3(0.0), hit.n, 0.6, 0.04, false);
     if (hit.mat == MAT_ASPHALT) { asphalt(p, s); return s; }
@@ -172,13 +190,7 @@ Surface surfaceAt(Hit hit, vec3 p) {
     else if (hit.mat == MAT_MIRROR) { s.metal = true; s.rough = 0.0; }
     else if (hit.mat >= 10) {
         s.albedo = vec3(0.0);
-        if (an.y > 0.5 && hit.mat != MAT_LAMP && hit.mat != MAT_LANTERN) s.emission = c.rgb * 0.05;
-        else if (hit.mat == MAT_SIGN) s.emission = min(an.x > 0.5 ? h.x : h.z, 0.06) < 0.055 && min(faceHalf.x, faceHalf.y) > 0.1
-                                                  ? neon(hit.row, face, c.rgb) : c.rgb * 0.05;
-        else if (hit.mat == MAT_SHOP) s.emission = shopWindow(face, faceHalf, c.rgb, fetchRow(1, hit.row).w);
-        else if (hit.mat == MAT_VENDING) s.emission = vending(face, c.rgb, fetchRow(1, hit.row).w);
-        else if (hit.mat == MAT_LANTERN) s.emission = c.rgb * (abs(hit.n.y) > 0.88 ? 0.1 : 1.0 + 1.1 * smoothstep(0.1, 0.5, abs(fract(hit.n.y * 5.0) - 0.5)));
-        else s.emission = c.rgb * 10.0;
+        s.emission = emissionAt(hit.row, hit.mat, p, hit.n);
     }
     return s;
 }

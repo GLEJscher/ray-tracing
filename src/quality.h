@@ -8,11 +8,11 @@ struct Quality {
     bool automatic = true;    // 직접 고르면 꺼집니다.
 
     float scale() const {
-        const float s[LEVELS] = {0.33f, 0.5f, 0.75f, 1.0f};
+        const float s[LEVELS] = {0.4f, 0.5f, 0.67f, 0.8f};
         return s[level];
     }
     int bounces() const {
-        const int b[LEVELS] = {3, 4, 5, 6};
+        const int b[LEVELS] = {2, 3, 4, 4};
         return b[level];
     }
     void choose(int l) {

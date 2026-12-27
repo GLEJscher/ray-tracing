@@ -28,12 +28,14 @@ struct Box {
     Vec3 color;
     float rough = 0.6f;
     float param = 0;  // 간판이면 네온 그림 번호
+    int light = -1;   // 빛나는 물체면 lights의 번호
 };
 struct Sphere {
     Vec3 center;
     float radius;
     int material;
     Vec3 color;
+    int light = -1;
 };
 struct Capsule {  // 배관, 전선
     Vec3 a, b;
@@ -46,9 +48,12 @@ struct Light {
     int shape;          // 0/1/2: 법선이 x/y/z축인 사각형, 3: 구
     Vec3 radiance;
 };
-struct BoxGroup {  // 가까운 상자끼리 묶은 경계 상자 (교차 검사 가속용)
+// 가까운 물체끼리 묶은 경계 상자 (교차 검사 가속용). 큰 묶음 바로 뒤에 그 안의 작은 묶음이 이어집니다.
+struct Group {
     Vec3 lo, hi;
-    int start, count;
+    int start, count;  // 이 종류의 물체 중 몇 번째부터 몇 개. 안쪽 묶음이 있으면 count = 0
+    int kind;          // 0 = 상자, 1 = 캡슐, 2 = 구
+    int skip;          // 광선이 빗나가면 건너뛸 다음 묶음 번호
 };
 
 struct Scene {
@@ -56,7 +61,7 @@ struct Scene {
     std::vector<Sphere> spheres;
     std::vector<Capsule> capsules;
     std::vector<Light> lights;
-    std::vector<BoxGroup> groups;
+    std::vector<Group> groups;
 };
 
 Scene buildAlley();
