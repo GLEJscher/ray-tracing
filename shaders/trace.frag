@@ -48,9 +48,9 @@ vec3 sky(vec3 rd, bool direct) {
     if (!direct || uMoon.w <= 0.0) return c;
     if (uStars > 0.0 && up > 0.02) {
         vec2 q = rd.xz / (1.0 + rd.y) * 70.0, id = floor(q);
-        float h = hash21(id), size = 0.04 + 0.09 * hash21(id + 31.0);
+        float h = hash21(id), size = 0.025 + 0.045 * hash21(id + 31.0);
         vec2 at = 0.25 + 0.5 * vec2(hash21(id + 7.0), hash21(id + 13.0));
-        if (h > 0.90) c += uStars * vec3(0.75, 0.85, 1.0) * (h - 0.89) * 10.0 * (1.0 - smoothstep(0.0, size, distance(fract(q), at))) * smoothstep(0.02, 0.25, up);
+        if (h > 0.93) c += uStars * vec3(0.75, 0.85, 1.0) * (h - 0.89) * 10.0 * (1.0 - smoothstep(0.0, size, distance(fract(q), at))) * smoothstep(0.02, 0.25, up);
     }
     float a = acos(clamp(dot(rd, uMoon.xyz), -1.0, 1.0)) / uMoon.w;
     vec3 t, b;
@@ -244,6 +244,8 @@ void main() {
 
         ro = p + hit.g * 1e-3;
         gLeafSkip = hit.mat == MAT_FOLIAGE ? 1.6 : 0.0;
+        // 숲에서는 잎이 받는 빛과 먼 곳의 그림자를 가벼운 나무로 계산합니다. 경계가 보이지 않게 거리를 조금씩 흩뜨립니다.
+        if (uFloor == MAT_GARDEN && (hit.mat == MAT_FOLIAGE || hit.t > 9.0 + 8.0 * rnd())) gRoot = uCoarse;
         float cosV = clamp(-dot(rd, s.n), 0.0, 1.0);
         float fresnel = s.f0 + (1.0 - s.f0) * pow(1.0 - cosV, 5.0) * (1.0 - 0.7 * s.rough);
         vec3 reflectance = s.metal ? s.albedo : vec3(fresnel);

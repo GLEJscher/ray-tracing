@@ -47,13 +47,17 @@ void weather(int mat, vec2 m, bool wall, vec4 g, float streak, float worn, float
     bool painted = mat == MAT_PAINT || mat == MAT_AIRCON || mat == MAT_SHUTTER || mat == MAT_GRATE;
     if (painted || mat == 5) {
         float k = f.b * 0.55 + f.r * 0.30 + g.b * 0.15 + 0.17 * worn * (0.3 + g.r) + (wall ? 0.16 * (streak - 0.5) : 0.0);
-        float edge = (mat == 5 ? 0.585 : 0.555) + (uFloor == MAT_GRAVEL ? 0.028 : 0.0), rust = smoothstep(edge, edge + 0.045, k) * iron * uAge;
+        float edge = (mat == 5 ? 0.585 : 0.555) + (uFloor == MAT_GRAVEL ? 0.028 : (uFloor == MAT_GARDEN ? 0.082 : 0.0)), rust = smoothstep(edge, edge + 0.045, k) * iron * uAge;
         float rim = smoothstep(edge - 0.03, edge, k) * iron * uAge * (1.0 - rust);   // 칠이 들뜬 테두리
         vec3 brown = mix(vec3(0.095, 0.041, 0.019), vec3(0.20, 0.085, 0.032), smoothstep(0.35, 0.7, f.r)) * (0.6 + 0.9 * g.b);
         if (uRust > 0.0 && rust > 0.0) {   // 녹의 결은 사진에서 가져옵니다.
             vec3 photo = textureLod(uTexA, vec3(m, uRust), log2(max(spread * float(textureSize(uTexA, 0).x), 1.0))).rgb;
             photo *= photo;
             brown = mix(brown, photo * vec3(0.36, 0.40, 0.55), 0.65) * (0.55 + 1.1 * smoothstep(0.55, 0.15, photo.g));
+        }
+        if (uFloor == MAT_GARDEN && mat != 5) {   // 신사의 기둥은 나무라서, 칠이 벗겨지면 회갈색 나뭇결이 드러납니다.
+            float grain = noise(vec2(m.x * 90.0, m.y * 5.0)) * 0.6 + noise(vec2(m.x * 31.0, m.y * 2.0)) * 0.4;
+            brown = mix(vec3(0.045, 0.030, 0.020), vec3(0.16, 0.115, 0.080), grain) * (0.6 + 0.8 * g.r);
         }
         s.albedo = mix(s.albedo * (1.0 - 0.35 * rim), brown, rust);
         s.rough = mix(s.rough, 0.92, rust);
@@ -289,7 +293,10 @@ bool pond(vec3 p, float spread, inout Surface s) {
     }
     float bank = smoothstep(1.10, 1.02, shore);
     s.albedo = mix(s.albedo, vec3(0.055, 0.045, 0.032) * (0.6 + noise(uv * 30.0)), bank);
-    s.albedo = mix(s.albedo, vec3(0.62, 0.34, 0.42), petal);
+    // 숲 바닥: 이끼 사이로 젖은 흙과 삼나무 잎이 깔려 있습니다.
+    float litter = smoothstep(0.42, 0.60, grimeAt(uv * 1.7 + 2.0, spread * 1.7).r), fleck = noise(uv * vec2(34.0, 21.0)) * noise(uv.yx * vec2(47.0, 13.0));
+    s.albedo = mix(s.albedo * vec3(0.55, 0.50, 0.42), mix(vec3(0.030, 0.020, 0.012), vec3(0.13, 0.075, 0.035), fleck * 1.6), 0.85 * litter);
+    s.albedo = mix(s.albedo, vec3(0.50, 0.29, 0.35), petal);
     return false;
 }
 
@@ -427,6 +434,15 @@ Surface surfaceAt(Hit hit, vec3 p, vec3 rd, float spread) {
         if (hit.mat == MAT_GARDEN) pond(p, spread, s);
         else if (hit.mat != MAT_GRAVEL) puddles(p, spread, 0.0, s);
         return s;
+    }
+    if (uFloor == MAT_GARDEN && (hit.mat == 13 || hit.mat == 22 || hit.mat == 23 || hit.mat == 19 || hit.mat == 21 || hit.mat == 2)) {
+        // 그늘지고 축축한 곳의 이끼. 위를 보는 면과 땅 가까이에 두껍게 앉습니다.
+        float patch_ = 0.55 * g.b + 0.45 * grimeAt(m * 2.3 + 5.0, spread * 2.3).r + 0.16 * s.n.y + 0.14 * smoothstep(1.3, 0.0, p.y);
+        if (hit.mat == 23) patch_ -= 0.20 * smoothstep(1.2, 0.5, abs(p.x));   // 사람이 밟는 가운데는 깨끗합니다.
+        float moss = smoothstep(0.60, 0.76, patch_) * uAge;
+        s.albedo = mix(s.albedo, mix(vec3(0.020, 0.034, 0.009), vec3(0.075, 0.105, 0.026), g.r) * (0.6 + 0.8 * noise(m * 55.0)), moss);
+        s.rough = mix(s.rough, 0.95, moss);
+        if (hit.mat == 23 && hit.g.y > 0.9) puddles(p, spread, -0.015, s);   // 비 온 뒤의 참배길
     }
     if (uFloor == MAT_GRAVEL && hit.mat == 2 && hit.g.y > 0.9) puddles(p, spread, 0.012, s);   // 승강장에 고인 물
     vec2 side = vec2(face.x * (an.x > 0.5 ? -hit.g.x : hit.g.z), face.y);   // 앞에서 봤을 때 오른쪽이 +
