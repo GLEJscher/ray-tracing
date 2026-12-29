@@ -114,7 +114,7 @@ int main() {
         showError("이 기기의 그래픽카드는 실수형 화면 버퍼를 지원하지 않습니다.");
         return 1;
     }
-    if (!renderer.init()) {
+    if (!renderer.init("/textures/")) {
         showError(renderer.error().c_str());
         return 1;
     }

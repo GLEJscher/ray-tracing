@@ -98,7 +98,10 @@ int main(int argc, char** argv) {
     int map = opt.map;
     Scene scene = buildMap(map);
     Renderer renderer;
-    if (!renderer.init()) {
+    // 질감은 실행 파일 옆의 textures 폴더에 있습니다.
+    const std::string self = argv[0];
+    const size_t slash = self.find_last_of("/\\");
+    if (!renderer.init((slash == std::string::npos ? std::string() : self.substr(0, slash + 1)) + "textures/")) {
         std::fprintf(stderr, "%s\n", renderer.error().c_str());
         return 1;
     }

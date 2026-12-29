@@ -9,6 +9,7 @@ struct Surface {
 };
 uniform float uWet;      // 비에 젖은 정도
 uniform float uAge;      // 녹, 때, 닳은 모서리의 세기
+uniform float uRust;     // 녹 사진이 든 층. 0이면 사진 질감을 쓰지 않는 맵
 const float TEX_GRIME = 17.0;
 
 float hash21(vec2 p) {
@@ -41,7 +42,7 @@ void puddles(vec3 p, float spread, inout Surface s) {
 }
 
 // 세월의 흔적: 쇠붙이에는 녹이 번지고, 벽에는 그을음과 녹물이 흘러내립니다.
-void weather(int mat, vec2 m, bool wall, vec4 g, float streak, float worn, float iron, float spread, inout Surface s) {
+void weather(int mat, vec2 m, bool wall, vec4 g, float streak, float worn, float iron, float spread, float age, inout Surface s) {
     vec4 f = grimeAt(m * 2.3 + 5.0, spread * 2.3);
     bool painted = mat == MAT_PAINT || mat == MAT_AIRCON || mat == MAT_SHUTTER || mat == MAT_GRATE;
     if (painted || mat == 5) {
@@ -49,6 +50,11 @@ void weather(int mat, vec2 m, bool wall, vec4 g, float streak, float worn, float
         float edge = mat == 5 ? 0.585 : 0.555, rust = smoothstep(edge, edge + 0.045, k) * iron * uAge;
         float rim = smoothstep(edge - 0.03, edge, k) * iron * uAge * (1.0 - rust);   // 칠이 들뜬 테두리
         vec3 brown = mix(vec3(0.095, 0.041, 0.019), vec3(0.20, 0.085, 0.032), smoothstep(0.35, 0.7, f.r)) * (0.6 + 0.9 * g.b);
+        if (uRust > 0.0 && rust > 0.0) {   // 녹의 결은 사진에서 가져옵니다.
+            vec3 photo = textureLod(uTexA, vec3(m, uRust), log2(max(spread * float(textureSize(uTexA, 0).x), 1.0))).rgb;
+            photo *= photo;
+            brown = mix(brown, photo * vec3(0.36, 0.40, 0.55), 0.65) * (0.55 + 1.1 * smoothstep(0.55, 0.15, photo.g));
+        }
         s.albedo = mix(s.albedo * (1.0 - 0.35 * rim), brown, rust);
         s.rough = mix(s.rough, 0.92, rust);
         if (rust > 0.5) { s.metal = false; s.f0 = 0.03; }
@@ -57,13 +63,13 @@ void weather(int mat, vec2 m, bool wall, vec4 g, float streak, float worn, float
     if (mat == MAT_WOOD || mat == MAT_POSTER || mat == MAT_PANE) return;
     // 벽과 바닥: 색이 빠진 큰 얼룩, 위에서 흘러내린 검은 자국, 군데군데 녹물
     float tone = dot(s.albedo, vec3(0.3, 0.6, 0.1)), stain = smoothstep(0.42, 0.68, f.r * 0.6 + g.r * 0.4);
-    s.albedo = mix(s.albedo, tone * vec3(1.02, 0.80, 0.58), 0.55 * uAge * stain);
-    if (!wall) { s.albedo *= 1.0 - 0.35 * uAge * smoothstep(0.5, 0.7, f.b); return; }
+    s.albedo = mix(s.albedo, tone * vec3(1.02, 0.80, 0.58), 0.55 * age * stain);
+    if (!wall) { s.albedo *= 1.0 - 0.35 * age * smoothstep(0.5, 0.7, f.b); return; }
     float run = smoothstep(0.52, 0.70, streak) * smoothstep(0.35, 0.6, g.r + 0.25 * (f.b - 0.5));
-    s.albedo *= 1.0 - 0.62 * uAge * run;
+    s.albedo *= 1.0 - 0.62 * age * run;
     float tea = smoothstep(0.60, 0.72, f.g) * smoothstep(0.50, 0.62, f.b);
-    s.albedo = mix(s.albedo, tone * vec3(1.5, 0.62, 0.22), 0.6 * uAge * tea);
-    s.rough = min(s.rough + 0.12 * uAge * stain, 1.0);
+    s.albedo = mix(s.albedo, tone * vec3(1.5, 0.62, 0.22), 0.6 * age * tea);
+    s.rough = min(s.rough + 0.12 * age * stain, 1.0);
 }
 
 // ---- 유리창 너머의 방. 실제로는 평평한 판이지만, 보는 방향에 맞춰 안쪽 벽과 바닥을 계산해 깊이를 만듭니다. ----
@@ -354,6 +360,14 @@ Surface surfaceAt(Hit hit, vec3 p, vec3 rd, float spread) {
     float layer = k0.x, meters = k1.z, slant = clamp(-dot(rd, hit.g), 0.12, 1.0);
     float lod = log2(max(spread / sqrt(slant) * float(textureSize(uTexA, 0).x) / meters, 1e-3));
     vec4 a = textureLod(uTexA, vec3(m / meters, layer), lod), b = textureLod(uTexB, vec3(m / meters, layer), lod);
+    if (k1.w > 1.5) {   // 같은 사진이 줄지어 반복되지 않게, 구역마다 다른 부분을 보여 줍니다.
+        float other = smoothstep(0.47, 0.53, grimeAt(m * 1.3 + 11.0, spread * 1.3).r);
+        if (other > 0.0) {
+            vec3 at = vec3(m / meters + vec2(0.43, 0.61), layer);
+            a = mix(a, textureLod(uTexA, at, lod), other);
+            b = mix(b, textureLod(uTexB, at, lod), other);
+        }
+    }
     a.rgb *= a.rgb;
     if (hit.mat == MAT_PAINT && param >= 0.0) {   // 깨끗한 칠. param이 음수인 곳에만 녹이 슬어 있습니다.
         a = vec4(vec3(0.47 + 0.06 * a.r), 1.0);
@@ -370,7 +384,7 @@ Surface surfaceAt(Hit hit, vec3 p, vec3 rd, float spread) {
     vec4 g = grimeAt(m + center.yx * 0.7, spread);
     float dirt = k1.y, streak = an.y < 0.5 ? grimeAt(vec2(m.x, m.y * 0.6 + 3.0), spread).g : 0.5;
     s.albedo *= mix(1.0, (0.45 + 1.1 * g.r) * (0.55 + 0.9 * streak), dirt);
-    if (uAge > 0.0) weather(hit.mat, m, an.y < 0.5, g, streak, worn, iron, spread, s);
+    if (uAge > 0.0) weather(hit.mat, m, an.y < 0.5, g, streak, worn, iron, spread, uAge * (k1.w > 0.5 ? 0.45 : 1.0), s);
     if (an.y < 0.5 && uFloor != MAT_GRAVEL) {   // 땅에서 튄 흙과 습기
         float low = smoothstep(0.75, 0.0, p.y - 0.5 * (g.b - 0.4));
         s.albedo *= 1.0 - 0.45 * low * dirt;
@@ -388,7 +402,7 @@ Surface surfaceAt(Hit hit, vec3 p, vec3 rd, float spread) {
     }
     vec2 side = vec2(face.x * (an.x > 0.5 ? -hit.g.x : hit.g.z), face.y);   // 앞에서 봤을 때 오른쪽이 +
     if (hit.mat == MAT_AIRCON) aircon(side, faceHalf, hit.g, s);
-    else if (hit.mat == MAT_SHUTTER) shutter(p, s);
+    else if (hit.mat == MAT_SHUTTER) { if (k1.w < 0.5) shutter(p, s); }
     else if (hit.mat == MAT_GRATE) { if (fract(m.x / 0.035) < 0.45 || fract(m.y / 0.035) < 0.2) s.albedo *= 0.05; }
     else if (hit.mat == MAT_POSTER) {
         vec2 q = hit.shape == BOX ? side / faceHalf * 0.5 + 0.5 : hit.uv;

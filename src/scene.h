@@ -87,6 +87,7 @@ struct Environment {
     float fog = 0, fogStart = 5;        // 멀수록 짙어지는 안개의 진하기(미터당)와 시작 거리. 이보다 가까운 곳은 맑습니다.
     Vec3 fogColor{};                    // 안개가 조명과 상관없이 띠는 색
     Vec3 ambient{};                     // 0이 아니면 퍼진 빛을 두 번까지만 따라가고, 나머지는 이 값으로 어림합니다.
+    bool photos = false;                // 사진 질감을 쓸지
     float age = 0;                      // 녹, 때, 닳은 모서리의 세기 (0 = 깨끗함)
     float ao = 0;                       // 구석과 틈의 그늘을 진하게 하는 정도
     float grade = 0;                    // 따뜻한 색 보정의 세기

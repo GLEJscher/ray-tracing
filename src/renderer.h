@@ -12,7 +12,8 @@ public:
     static constexpr int MAX_SAMPLES = 800;  // 멈춘 채 이만큼 쌓이면 더 계산하지 않고 쉽니다.
 
     // 실패하면 false를 돌려주고 error()에 이유를 남깁니다.
-    bool init();
+    // photoDir = 사진 질감이 든 폴더(끝에 / 포함). 없으면 수식 질감만 씁니다.
+    bool init(const std::string& photoDir);
     // 맵을 그래픽카드로 올립니다. 맵을 바꿀 때마다 다시 부릅니다.
     void load(const Scene& scene);
     // outW x outH 화면에, 그 크기의 scale배 해상도로 추적해서 그립니다.
@@ -34,7 +35,7 @@ private:
 
     GLuint compile(const std::string& fragment);
     bool makeTarget(Target& t, int w, int h, int count, bool linear);
-    void bakeTextures();
+    void bakeTextures(const std::string& photoDir);
     void loadTree(const Scene& s);
     void carryOver(Target& to, Target& from, int count);
     bool resize(int w, int h, int outW, int outH);
@@ -62,6 +63,6 @@ private:
     GLuint query_[4] = {};
     int queryAt_ = 0;
     float gpuMs_ = 0;
-    bool reset_ = true, failed_ = false;
+    bool reset_ = true, failed_ = false, photos_ = false;
     std::string error_;
 };

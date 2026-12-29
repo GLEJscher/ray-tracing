@@ -26,7 +26,7 @@ jobs:
       - run: |
           emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release
           cmake --build build-web
-          mkdir site && cp build-web/index.html build-web/index.js build-web/index.wasm site/
+          mkdir site && cp build-web/index.html build-web/index.js build-web/index.wasm build-web/index.data site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -483,6 +483,7 @@ Scene buildAlley() {
     e.haze = 0.00012f;
     e.fog = 0.027f;
     e.ambient = {0.060f, 0.028f, 0.012f};
+    e.photos = true;
     e.age = 1;
     e.ao = 0.75f;
     e.grade = 0.8f;

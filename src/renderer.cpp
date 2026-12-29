@@ -1,7 +1,9 @@
 #include "renderer.h"
+#include "photos.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 #include "neon_signs.h"
@@ -134,8 +136,14 @@ void Renderer::load(const Scene& s) {
     row_[3] = rows();
     for (int m = 0; m < MAT_COUNT; m++) {
         const MaterialInfo& k = materialInfo(m);
-        put({(float)k.texture, k.f0, k.bump}, k.rough);
-        put({k.metal ? 1.0f : 0.0f, k.grime, TEX_METERS[k.texture]}, 0);
+        const int photo = photos_ && s.env.photos ? photoFor(m) : -1;
+        if (photo >= 0) {   // 사진에는 때와 얼룩이 이미 있으니 덧칠을 줄입니다.
+            put({(float)(TEX_COUNT + photo), 0.04f, 0.8f}, 1);
+            put({0, k.grime * 0.6f, photoInfo(photo).meters}, photoInfo(photo).scatter ? 2.0f : 1.0f);
+        } else {
+            put({(float)k.texture, k.f0, k.bump}, k.rough);
+            put({k.metal ? 1.0f : 0.0f, k.grime, TEX_METERS[k.texture]}, 0);
+        }
         put({}, 0);
         put({}, 0);
     }
@@ -208,7 +216,7 @@ void Renderer::loadTree(const Scene& s) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
-bool Renderer::init() {
+bool Renderer::init(const std::string& photoDir) {
     glGenVertexArrays(1, &vao_);
     glBindVertexArray(vao_);
     const std::string common = SHADER_common_glsl, world = common + SHADER_scene_glsl + SHADER_haze_glsl;
@@ -221,7 +229,7 @@ bool Renderer::init() {
     if (!(present_ = compile(SHADER_present_frag))) return false;
 
     if (!(bake_ = compile(SHADER_bake_frag))) return false;
-    bakeTextures();
+    bakeTextures(photoDir);
 #ifndef __EMSCRIPTEN__
     glGenQueries(4, query_);
 #endif
@@ -238,13 +246,18 @@ bool Renderer::init() {
 }
 
 // 질감을 한 장씩 그려 배열 텍스처에 담고, 멀리서 볼 때 쓸 작은 그림도 만들어 둡니다.
-void Renderer::bakeTextures() {
+void Renderer::bakeTextures(const std::string& photoDir) {
+    std::vector<uint8_t> photo[PHOTO_COUNT][2];
+    photos_ = true;
+    for (int i = 0; i < PHOTO_COUNT && photos_; i++) photos_ = loadPhoto(photoDir, i, TEX_SIZE, photo[i][0], photo[i][1]);
+    if (!photos_) std::fprintf(stderr, "사진 질감을 찾지 못해 수식 질감을 씁니다: %s\n", photoDir.c_str());
+    const int layers = TEX_COUNT + (photos_ ? (int)PHOTO_COUNT : 0);
     GLuint* arrays[2] = {&texA_, &texB_};
     for (GLuint* t : arrays) {
         glGenTextures(1, t);
         glBindTexture(GL_TEXTURE_2D_ARRAY, *t);
         for (int i = 0; i < TEX_LEVELS; i++)
-            glTexImage3D(GL_TEXTURE_2D_ARRAY, i, GL_RGBA8, TEX_SIZE >> i, TEX_SIZE >> i, TEX_COUNT, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, i, GL_RGBA8, TEX_SIZE >> i, TEX_SIZE >> i, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -272,8 +285,11 @@ void Renderer::bakeTextures() {
             draw();
         }
     }
-    for (GLuint* t : arrays) {
-        glBindTexture(GL_TEXTURE_2D_ARRAY, *t);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    for (int k = 0; k < 2; k++) {
+        glBindTexture(GL_TEXTURE_2D_ARRAY, *arrays[k]);
+        for (int i = 0; i < PHOTO_COUNT && photos_; i++)
+            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, TEX_COUNT + i, TEX_SIZE, TEX_SIZE, 1, GL_RGBA, GL_UNSIGNED_BYTE, photo[i][k].data());
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
     }
     glDeleteFramebuffers(1, &layer.fbo);
@@ -402,6 +418,7 @@ void Renderer::bindScene() {
     uniform("uAmbient", env_.ambient);
     uniform("uFogColor", env_.fogColor);
     uniform("uAge", env_.age);
+    uniform("uRust", photos_ && env_.photos ? (float)(TEX_COUNT + PHOTO_RUST) : 0.0f);
     uniform("uAo", env_.ao);
 }
 void Renderer::setCamera(const Camera& cam) {

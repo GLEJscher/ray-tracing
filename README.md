@@ -50,7 +50,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
-실행 파일은 `build/neon_alley`에 생깁니다. Visual Studio로 빌드하면 `build\Release\neon_alley.exe`입니다.
+실행 파일은 `build/neon_alley`에 생깁니다. Visual Studio로 빌드하면 `build\Release\neon_alley.exe`입니다. 옆에 생기는 `textures` 폴더도 함께 있어야 사진 질감이 나옵니다.
 
 ### 웹
 
@@ -78,7 +78,7 @@ python3 -m http.server -d build-web 8000
 6. **빛 번짐** (`bloom.frag`): 밝은 네온이 주변으로 번지게 합니다.
 7. **출력** (`present.frag`): 넓은 밝기 범위를 모니터 색으로 바꾸고, 맵에 따라 색감을 보정하고, 윤곽을 또렷하게 다듬습니다.
 
-RTX 같은 전용 하드웨어는 쓰지 않습니다. 이미지 텍스처, 3D 모델, 글꼴 파일도 없습니다. 벽돌, 나무, 풀 같은 질감은 프로그램을 켤 때 그래픽카드가 수식으로 그리고, 물체는 코드로 만든 상자, 관, 삼각형입니다. 창 너머의 방은 보는 방향에 맞춰 안쪽 벽을 계산해 깊이를 냅니다. 한글 네온은 자모를 선분으로 조립합니다.
+RTX 같은 전용 하드웨어는 쓰지 않습니다. 3D 모델과 글꼴 파일도 없습니다. 네온 골목의 벽, 바닥, 셔터, 나무, 녹은 실물을 촬영한 사진 질감이고, 나머지 질감은 프로그램을 켤 때 그래픽카드가 수식으로 그립니다. 물체는 코드로 만든 상자, 관, 삼각형입니다. 창 너머의 방은 보는 방향에 맞춰 안쪽 벽을 계산해 깊이를 냅니다. 한글 네온은 자모를 선분으로 조립합니다.
 
 ## 코드 구조
 
@@ -87,6 +87,7 @@ RTX 같은 전용 하드웨어는 쓰지 않습니다. 이미지 텍스처, 3D �
 | `src/map_alley.cpp`, `map_station.cpp`, `map_garden.cpp` | 맵별 건물, 조명, 소품 배치. **장면을 바꾸고 싶다면 여기부터** |
 | `src/scene_builder.h`, `src/kit.cpp` | 상자, 간판, 조명을 놓는 도구와 창문, 자판기, 전봇대, 나무 같은 부품 |
 | `src/materials.cpp`, `src/textures.h` | 재질마다 쓰는 질감과 반사율 |
+| `src/photos.cpp`, `assets/textures/` | 사진 질감 읽기, 질감 파일(데스크톱 1024, 웹 512) |
 | `src/scene.cpp` | 맵 목록, 광선 탐색용 묶음과 구역별 조명 목록 |
 | `src/neon_signs.cpp` | 네온 글자와 그림 |
 | `src/player.cpp` | 걷기, 웅크리기, 날기, 계단과 벽 충돌 |
@@ -98,4 +99,4 @@ RTX 같은 전용 하드웨어는 쓰지 않습니다. 이미지 텍스처, 3D �
 
 ## 라이선스
 
-[MIT](LICENSE)
+코드는 [MIT](LICENSE)입니다. 사진 질감은 [Poly Haven](https://polyhaven.com)의 CC0 자료(Brick Wall 001, Asphalt 02, Dirty Concrete, Damaged Plaster, Rusty Metal 02, Painted Metal Shutter, Weathered Brown Planks)이고, JPG는 [stb_image](https://github.com/nothings/stb)(퍼블릭 도메인)로 읽습니다.
