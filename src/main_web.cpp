@@ -4,13 +4,14 @@
 
 #include <cstring>
 
+#include "frame_fit.h"
 #include "player.h"
 #include "quality.h"
 #include "renderer.h"
 
 EM_JS(void, showError, (const char* msg), { window.neonAlley.error(UTF8ToString(msg)); });
-EM_JS(void, showStatus, (const char* map, int fps, int level, bool flying), {
-    window.neonAlley.status(UTF8ToString(map), fps, level, flying);
+EM_JS(void, showStatus, (const char* map, int fps, int level, int width, int height, bool flying), {
+    window.neonAlley.status(UTF8ToString(map), fps, level, width, height, flying);
 });
 
 namespace {
@@ -19,15 +20,18 @@ Scene scene;
 Renderer renderer;
 Player player;
 Quality quality;
+FrameFit fit;
 Input input;
 double lastTime = 0, statusTime = 0;
-int statusFrames = 0, map = 0;
+int statusFrames = 0, map = 0, warmup = 0;
+bool measured = false;
 
 void enterMap(int m) {
     map = m;
     scene = buildMap(map);
     renderer.load(scene);
     player.reset(scene);
+    fit.restart();
 }
 
 // 한/영 상태와 상관없이 동작하도록 글자가 아니라 키의 위치(code)로 판단합니다.
@@ -48,7 +52,7 @@ bool onKey(int type, const EmscriptenKeyboardEvent* e, void*) {
     else if (is("KeyF")) { if (down && !e->repeat) player.toggleFly(scene); }
     else if (is("KeyM")) { if (down && !e->repeat) enterMap((map + 1) % MAP_COUNT); }
     else if (std::strlen(e->code) == 6 && !std::strncmp(e->code, "Digit", 5) && e->code[5] >= '1' && e->code[5] <= '4') {
-        if (down) quality.choose(e->code[5] - '1');
+        if (down && !e->repeat) quality.choose(e->code[5] - '1'), fit.restart();
     } else return false;
     return true;
 }
@@ -71,6 +75,11 @@ void frame() {
     double now = emscripten_get_now() / 1000;
     float dt = (float)(now - lastTime);
     lastTime = now;
+    // 처음 몇 프레임은 아무것도 그리지 않고 모니터의 갱신 간격부터 잽니다.
+    if (!measured) {
+        if (++warmup > 5) measured = fit.measure(dt);
+        return;
+    }
 
     double cssW, cssH;
     emscripten_get_element_css_size("#canvas", &cssW, &cssH);
@@ -81,8 +90,11 @@ void frame() {
     player.update(input, scene, dt);
     input.mouseX = input.mouseY = 0;
     quality.update(dt);
+    // 다 쌓고 쉬는 동안에는 갱신 간격을 다시 잽니다. 창을 다른 모니터로 옮겼을 수 있습니다.
+    if (renderer.samples() >= Renderer::MAX_SAMPLES) fit.measure(dt);
+    else fit.update(dt, renderer.samples() > 60);
     renderer.setBounces(quality.bounces());
-    renderer.render(player.camera(), w, h, quality.scale());
+    renderer.render(player.camera(), w, h, quality.scale() * fit.value());
     if (!renderer.error().empty()) {
         showError(renderer.error().c_str());
         emscripten_cancel_main_loop();
@@ -90,7 +102,7 @@ void frame() {
     }
     statusFrames++;
     if (now - statusTime > 0.5) {
-        showStatus(mapName(map), (int)(statusFrames / (now - statusTime) + 0.5), quality.level + 1, player.flying());
+        showStatus(mapName(map), (int)(statusFrames / (now - statusTime) + 0.5), quality.level + 1, renderer.traceWidth(), renderer.traceHeight(), player.flying());
         statusTime = now;
         statusFrames = 0;
     }

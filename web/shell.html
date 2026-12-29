@@ -44,7 +44,7 @@
   const $ = id => document.getElementById(id), canvas = $('canvas');
   window.neonAlley = {
     error(msg) { $('error').textContent = msg; $('error').hidden = false; },
-    status(map, fps, level, flying) { $('status').textContent = `${map} · ${fps} fps · 화질 ${level}${flying ? ' · 나는 중' : ''}`; },
+    status(map, fps, level, w, h, flying) { $('status').textContent = `${map} · ${fps} fps · 화질 ${level}, 계산 ${w}x${h}${flying ? ' · 나는 중' : ''}`; },
   };
   const lock = () => { const p = canvas.requestPointerLock(); if (p) p.catch(() => {}); };
   $('go').addEventListener('click', () => { $('go').blur(); lock(); });
