@@ -31,8 +31,8 @@ vec4 grimeAt(vec2 m, float spread) {   // m = 미터 좌표
 }
 
 // 젖은 아스팔트의 웅덩이. 낮은 곳에 물이 고여 거울 같은 면이 됩니다.
-void puddles(vec3 p, float spread, inout Surface s) {
-    float depth = grimeAt(p.xz, 0.0).a + 0.10 * (grimeAt(p.zx * 0.31, 0.0).a - 0.5);
+void puddles(vec3 p, float spread, float dry, inout Surface s) {
+    float depth = grimeAt(p.xz, 0.0).a + 0.10 * (grimeAt(p.zx * 0.31, 0.0).a - 0.5) + dry;
     float damp = smoothstep(0.62, 0.42, depth), puddle = smoothstep(0.435, 0.415, depth);
     s.albedo *= mix(1.0, 0.45, damp);
     s.rough = mix(s.rough * mix(0.85, 0.42, damp), 0.004, puddle);
@@ -47,7 +47,7 @@ void weather(int mat, vec2 m, bool wall, vec4 g, float streak, float worn, float
     bool painted = mat == MAT_PAINT || mat == MAT_AIRCON || mat == MAT_SHUTTER || mat == MAT_GRATE;
     if (painted || mat == 5) {
         float k = f.b * 0.55 + f.r * 0.30 + g.b * 0.15 + 0.17 * worn * (0.3 + g.r) + (wall ? 0.16 * (streak - 0.5) : 0.0);
-        float edge = mat == 5 ? 0.585 : 0.555, rust = smoothstep(edge, edge + 0.045, k) * iron * uAge;
+        float edge = (mat == 5 ? 0.585 : 0.555) + (uFloor == MAT_GRAVEL ? 0.028 : 0.0), rust = smoothstep(edge, edge + 0.045, k) * iron * uAge;
         float rim = smoothstep(edge - 0.03, edge, k) * iron * uAge * (1.0 - rust);   // 칠이 들뜬 테두리
         vec3 brown = mix(vec3(0.095, 0.041, 0.019), vec3(0.20, 0.085, 0.032), smoothstep(0.35, 0.7, f.r)) * (0.6 + 0.9 * g.b);
         if (uRust > 0.0 && rust > 0.0) {   // 녹의 결은 사진에서 가져옵니다.
@@ -70,6 +70,10 @@ void weather(int mat, vec2 m, bool wall, vec4 g, float streak, float worn, float
     float tea = smoothstep(0.60, 0.72, f.g) * smoothstep(0.50, 0.62, f.b);
     s.albedo = mix(s.albedo, tone * vec3(1.5, 0.62, 0.22), 0.6 * age * tea);
     s.rough = min(s.rough + 0.12 * age * stain, 1.0);
+    if (uFloor == MAT_GRAVEL && mat == 2) {   // 지하 벽에 스민 물이 남긴 흰 석회 자국
+        float lime = smoothstep(0.60, 0.72, grimeAt(vec2(m.x * 1.7, m.y * 0.45) + 9.0, spread * 1.7).g) * smoothstep(0.50, 0.62, g.b);
+        s.albedo = mix(s.albedo, vec3(0.46, 0.45, 0.41), 0.75 * age * lime);
+    }
 }
 
 // ---- 유리창 너머의 방. 실제로는 평평한 판이지만, 보는 방향에 맞춰 안쪽 벽과 바닥을 계산해 깊이를 만듭니다. ----
@@ -161,7 +165,7 @@ vec3 shopRoom(vec2 p, vec2 half_, vec3 d, float seed, vec3 tint) {
 
 // ---- 간판과 인쇄물 ----
 float signDistance(int row, vec2 uv) {   // 글자의 획까지의 거리(미터)
-    int id = int(fetchRow(1, row).w);
+    int id = int(fetchRow(1, row).w) % 1000;
     // 이웃 칸이 섞이지 않게 가장자리를 살짝 줄입니다.
     vec2 cell = (vec2(id % 4, id / 4) + clamp(uv * 0.5 + 0.5, 0.004, 0.996)) / vec2(textureSize(uSigns, 0) / 256);
     return textureLod(uSigns, cell, 0.0).r * 0.25;
@@ -179,8 +183,31 @@ vec3 boxSign(int row, vec2 uv, vec2 half_, vec3 color) {
     vec3 ink = dot(color, vec3(1.0)) > 2.0 ? vec3(0.75, 0.03, 0.03) : vec3(1.0, 0.97, 0.9);
     return mix(ink, color, smoothstep(0.030, 0.040, d)) * tubes * (0.75 + 0.25 * smoothstep(0.0, 0.25, min(rim.x, rim.y)));
 }
+// 벽에 붙은 낡은 역 이름판: 칠이 벗겨진 흰 법랑판에 초록 테두리와 글자
+void plate(int row, vec2 uv, vec2 half_, vec2 m, vec4 g, inout Surface s) {
+    vec2 p = uv * half_;
+    float r = half_.y * 0.86, d = length(vec2(max(abs(p.x) - (half_.x * 0.97 - r), 0.0), p.y)) - r;
+    vec3 steel = vec3(0.075, 0.055, 0.042) * (0.6 + 0.8 * g.r), green = vec3(0.03, 0.17, 0.09), c = vec3(0.50, 0.47, 0.38);
+    if (d > -0.055) c = green;
+    vec2 badge = p - vec2(-half_.x * 0.97 + r, 0.0);
+    if (length(badge) < r * 0.72) c = green * 1.2;
+    if (length(badge) < r * 0.40) c = vec3(0.50, 0.47, 0.38);
+    vec2 t = vec2((p.x - r * 0.75) / (half_.x - r * 1.1), p.y / (half_.y * 0.95));
+    if (max(abs(t.x), abs(t.y)) < 1.0) c = mix(vec3(0.035), c, smoothstep(0.026, 0.034, signDistance(row, t)));
+    float peel = grimeAt(m * 2.9 + 3.0, 0.0).b * 0.6 + grimeAt(m * 5.3, 0.0).r * 0.4;
+    c *= 0.45 + 0.8 * g.r;
+    s.albedo = mix(c, steel, max(step(0.0, d), smoothstep(0.572, 0.585, peel)));
+    s.rough = d > 0.0 ? 0.9 : 0.45;
+}
 // 글줄처럼 보이는 얇은 띠
 float textLines(vec2 q, float size, float seed) {
+    if (uFloor == MAT_GRAVEL) {   // 한글처럼 네모 칸에 획이 모인 글자
+        vec2 c = vec2(q.x / (size * 0.62), q.y / size), id = floor(c), f = (fract(c) - vec2(0.12, 0.26)) / vec2(0.76, 0.54);
+        if (min(f.x, f.y) < 0.0 || max(f.x, f.y) > 1.0 || hash21(id + seed) < 0.24) return 0.0;
+        vec2 k = floor(f * vec2(4.0, 5.0));
+        float stem = step(2.5, k.x) * step(k.x, 3.5) * step(0.35, hash21(id + 3.0)), bar = step(abs(k.y - 4.0), 0.1) + step(abs(k.y - floor(3.0 * hash21(id + 7.0))), 0.1);
+        return max(stem, max(min(bar, 1.0), step(0.62, hash21(id * 7.0 + k)))) * step(0.12, fract(f.x * 4.0));
+    }
     float line = floor(q.y / size), y = fract(q.y / size), word = hash21(vec2(floor(q.x / size * 1.4), line + seed));
     return step(0.35, y) * step(y, 0.80) * step(0.22, word) * step(0.15, fract(q.x / size * 2.8));
 }
@@ -208,6 +235,7 @@ vec3 poster(vec2 q, float aspect, float seed) {
         else c = mix(c, vec3(0.10), textLines(p, 0.042, seed) * step(abs(p.x), 0.42 * aspect) * step(0.08, q.y));
         if (abs(p.x - 0.25 * aspect) < 0.16 * aspect && abs(p.y + 0.12) < 0.15) c = second * (0.6 + 0.5 * fbm(p * 14.0));
     }
+    if (uFloor == MAT_GRAVEL) c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.50) * vec3(1.0, 0.96, 0.86);   // 오래되어 바랜 인쇄
     return c * c;
 }
 
@@ -397,15 +425,22 @@ Surface surfaceAt(Hit hit, vec3 p, vec3 rd, float spread) {
 
     if (ground) {
         if (hit.mat == MAT_GARDEN) pond(p, spread, s);
-        else if (hit.mat != MAT_GRAVEL) puddles(p, spread, s);
+        else if (hit.mat != MAT_GRAVEL) puddles(p, spread, 0.0, s);
         return s;
     }
+    if (uFloor == MAT_GRAVEL && hit.mat == 2 && hit.g.y > 0.9) puddles(p, spread, 0.012, s);   // 승강장에 고인 물
     vec2 side = vec2(face.x * (an.x > 0.5 ? -hit.g.x : hit.g.z), face.y);   // 앞에서 봤을 때 오른쪽이 +
     if (hit.mat == MAT_AIRCON) aircon(side, faceHalf, hit.g, s);
     else if (hit.mat == MAT_SHUTTER) { if (k1.w < 0.5) shutter(p, s); }
     else if (hit.mat == MAT_GRATE) { if (fract(m.x / 0.035) < 0.45 || fract(m.y / 0.035) < 0.2) s.albedo *= 0.05; }
+    else if (hit.mat == MAT_POSTER && param > 999.0) plate(hit.row, side / faceHalf, faceHalf, m, g, s);
     else if (hit.mat == MAT_POSTER) {
         vec2 q = hit.shape == BOX ? side / faceHalf * 0.5 + 0.5 : hit.uv;
+        if (uFloor == MAT_GRAVEL) {   // 습기에 바래고 귀퉁이가 뜯긴 벽보
+            float torn = 0.55 * fbm(m * 5.0 + param) + 0.35 * max(abs(q.x - 0.5), abs(q.y - 0.5));
+            if (torn > 0.435) { s.albedo = vec3(0.17, 0.16, 0.14) * (0.5 + 0.9 * g.r); s.rough = 0.9; return s; }
+            color *= vec3(0.80, 0.74, 0.60);
+        }
         s.albedo = poster(q, hit.shape == BOX ? faceHalf.x / faceHalf.y : 0.75, param) * color * (0.6 + 0.8 * g.r) * (1.0 - 0.5 * smoothstep(0.55, 0.7, g.b));
         s.rough = 0.5;
     } else if (hit.mat == MAT_HILL) {

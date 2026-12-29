@@ -94,16 +94,24 @@ void Player::place(Vec3 eye, float yaw, float pitch) {
 }
 
 void Player::toggleFly(const Scene& scene) {
-    flying_ = !flying_;
-    if (flying_) {
+    if (!flying_) {
+        flying_ = true;
         eye_ = FLY;
         pos_.y = camY_ - FLY;
         vel_.y = 2.5f;  // 살짝 떠올라 바뀐 것을 알 수 있게
-    } else {
-        // 눈높이는 그대로 두고 발만 내립니다. 바로 아래에 지붕이나 바닥이 있으면 그 위에 섭니다.
-        pos_.y = std::max(support(pos_, 0.01f, scene), camY_ - STAND);
-        eye_ = fits(pos_, STAND + ABOVE_EYE, scene) ? STAND : CROUCH;
+        return;
+    }
+    // 눈높이는 그대로 두고 발만 내립니다. 바로 아래에 지붕이나 바닥이 있으면 그 위에 서고, 아니면 떨어집니다.
+    // 열차 밑이나 천장 등 위처럼 앉을 틈도 없는 곳에서는 벽에 끼지 않도록 계속 날게 둡니다.
+    const float hang = camY_ - STAND;
+    for (float y : {std::max(support(pos_, 0.01f, scene), hang), hang}) {
+        const Vec3 feet{pos_.x, y, pos_.z};
+        if (!fits(feet, CROUCH + ABOVE_EYE, scene) || support(feet, STEP, scene) > y + 0.01f) continue;
+        flying_ = false;
+        pos_ = feet;
+        eye_ = fits(feet, STAND + ABOVE_EYE, scene) ? STAND : CROUCH;
         vel_.y = 0;
+        return;
     }
 }
 
