@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
             char title[256];
             std::snprintf(title, sizeof title, "%s | %.0f fps | 화질 %d (1-4), 계산 %dx%d | M: 다음 맵 | F: %s | C: %s | R: 처음 위치", mapName(map),
                           titleFrames / (now - titleTime), quality.level + 1, renderer.traceWidth(), renderer.traceHeight(), player.flying() ? "걷기" : "날기",
-                          player.flying() ? "내려가기, Space: 올라가기" : "앉기");
+                          player.flying() ? "내려가기, Space: 올라가기" : "앉기/일어서기");
             glfwSetWindowTitle(win, title);
             titleTime = now;
             titleFrames = 0;

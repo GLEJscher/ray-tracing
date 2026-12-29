@@ -58,6 +58,29 @@ void collide(Vec3& p, float height, float step, const Scene& scene) {
     }
 }
 
+// 몸의 중심이 물체 속에 있는지
+bool buried(const Vec3& p, float height, float step, const Scene& scene) {
+    for (const Box& b : scene.solids)
+        if (bottom(b) < p.y + height && top(b) > p.y + step && gap2(p, b) == 0) return true;
+    return false;
+}
+
+void keepInside(Vec3& p, const Scene& scene) {
+    p.x = std::clamp(p.x, scene.env.lo.x, scene.env.hi.x);
+    p.z = std::clamp(p.z, scene.env.lo.z, scene.env.hi.z);
+}
+
+// 옆으로 움직이고 부딪힌 만큼 밀려납니다. 몸보다 좁은 틈에서 양쪽에 밀려
+// 물체 속으로 들어가거나 멀리 튕겨 나갈 때는 움직이지 않습니다.
+void slide(Vec3& p, float dx, float dz, float height, float step, const Scene& scene) {
+    const Vec3 from = p;
+    p.x += dx;
+    p.z += dz;
+    for (int k = 0; k < 2; k++) collide(p, height, step, scene);
+    keepInside(p, scene);
+    if ((std::hypot(p.x - from.x, p.z - from.z) > 0.5f || buried(p, height, step, scene)) && !buried(from, height, step, scene)) p = from;
+}
+
 // 발밑에서 디딜 수 있는 가장 높은 면
 float support(const Vec3& p, float step, const Scene& scene) {
     float y = 0;
@@ -71,11 +94,6 @@ bool fits(const Vec3& p, float height, const Scene& scene) {
     for (const Box& b : scene.solids)
         if (top(b) > p.y + STEP && bottom(b) < p.y + height && gap2(p, b) < RADIUS * RADIUS * 0.9f) return false;
     return true;
-}
-
-void keepInside(Vec3& p, const Scene& scene) {
-    p.x = std::clamp(p.x, scene.env.lo.x, scene.env.hi.x);
-    p.z = std::clamp(p.z, scene.env.lo.z, scene.env.hi.z);
 }
 }  // namespace
 
@@ -96,6 +114,7 @@ void Player::place(Vec3 eye, float yaw, float pitch) {
 void Player::toggleFly(const Scene& scene) {
     if (!flying_) {
         flying_ = true;
+        crouched_ = false;
         eye_ = FLY;
         pos_.y = camY_ - FLY;
         vel_.y = 2.5f;  // 살짝 떠올라 바뀐 것을 알 수 있게
@@ -119,12 +138,15 @@ void Player::update(const Input& in, const Scene& scene, float dt) {
     dt = std::min(dt, 0.1f);
     yaw_ += in.mouseX * MOUSE_SPEED + (in.turnRight - in.turnLeft) * KEY_TURN * dt;
     pitch_ = std::clamp(pitch_ - in.mouseY * MOUSE_SPEED, -1.5f, 1.5f);
+    // 누르는 순간에만 바뀝니다. 날면서 C를 누른 채 내려앉아도 앉지 않습니다.
+    if (in.down && !downHeld_ && !flying_) crouched_ = !crouched_;
+    downHeld_ = in.down;
     if (flying_) fly(in, scene, dt);
     else walk(in, scene, dt);
 }
 
 void Player::walk(const Input& in, const Scene& scene, float dt) {
-    if (in.down) eye_ = CROUCH;
+    if (crouched_) eye_ = CROUCH;
     else if (eye_ < STAND && fits(pos_, STAND + ABOVE_EYE, scene)) eye_ = STAND;  // 머리 위가 막혀 있으면 계속 앉아 있습니다.
 
     float f = (float)(in.forward - in.back), s = (float)(in.right - in.left);
@@ -139,11 +161,15 @@ void Player::walk(const Input& in, const Scene& scene, float dt) {
     // 벽을 뚫지 않도록 짧게 나눠서 이동합니다.
     int steps = std::max(1, (int)std::ceil(std::hypot(vel_.x, vel_.z) * dt / 0.1f));
     for (int i = 0; i < steps && (vel_.x != 0 || vel_.z != 0); i++) {
-        pos_.x += vel_.x * dt / steps;
-        pos_.z += vel_.z * dt / steps;
-        for (int k = 0; k < 2; k++) collide(pos_, eye_ + ABOVE_EYE, STEP, scene);
-        keepInside(pos_, scene);
+        const Vec3 from = pos_;
+        const float height = eye_ + ABOVE_EYE;
+        slide(pos_, vel_.x * dt / steps, vel_.z * dt / steps, height, STEP, scene);
         float ground = support(pos_, STEP, scene);
+        // 턱을 오르면 머리가 천장에 박히는 곳으로는 올라서지 않습니다.
+        if (ground > pos_.y && buried({pos_.x, ground, pos_.z}, height, STEP, scene) && !buried(from, height, STEP, scene)) {
+            pos_ = from;
+            continue;
+        }
         // 계단은 오르내릴 때 바닥에 붙어 다니고, 그보다 높은 곳에서는 떨어집니다.
         if (ground > pos_.y || (vel_.y == 0 && pos_.y - ground <= STEP)) pos_.y = ground;
     }
@@ -178,10 +204,7 @@ void Player::fly(const Input& in, const Scene& scene, float dt) {
     const float height = FLY + ABOVE_EYE;
     int steps = std::max(1, (int)std::ceil(speed * dt / 0.1f));
     for (int i = 0; i < steps; i++) {
-        pos_.x += vel_.x * dt / steps;
-        pos_.z += vel_.z * dt / steps;
-        for (int k = 0; k < 2; k++) collide(pos_, height, 0, scene);
-        keepInside(pos_, scene);
+        slide(pos_, vel_.x * dt / steps, vel_.z * dt / steps, height, 0, scene);
         float dy = vel_.y * dt / steps;
         pos_.y = std::clamp(pos_.y + dy, 0.0f, scene.env.hi.y);
         for (const Box& b : scene.solids) {  // 천장과 지붕
