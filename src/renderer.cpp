@@ -139,6 +139,22 @@ void Renderer::load(const Scene& s) {
         put({}, 0);
         put({}, 0);
     }
+    // 안개를 밝히는 센 조명들. 모든 픽셀이 훑으므로 티가 나지 않는 약한 조명은 뺍니다.
+    std::vector<int> strong(s.lights.size());
+    for (size_t i = 0; i < strong.size(); i++) strong[i] = (int)i;
+    std::sort(strong.begin(), strong.end(), [&](int a, int b) { return lightPower(s.lights[a]) > lightPower(s.lights[b]); });
+    fogRow_ = rows();
+    fogCount_ = 0;
+    for (int i : strong) {
+        const Light& l = s.lights[i];
+        if (l.shape == 4) continue;
+        if (fogCount_ == 40 || lightPower(l) < lightPower(s.lights[strong[0]]) * 0.02f) break;
+        put(l.center, (float)l.shape);
+        put(l.half, 0);
+        put(l.radiance, lightPower(l));
+        put({}, 0);
+        fogCount_++;
+    }
     grid_ = s.grid;
     env_ = s.env;
     moonSize_ = 0;
@@ -379,6 +395,14 @@ void Renderer::bindScene() {
     uniform("uFloor", env_.floor);
     uniform("uCoarse", coarse_);
     uniform("uHaze", env_.haze);
+    uniform("uFog", env_.fog);
+    uniform("uFogStart", env_.fogStart);
+    uniform("uFogRow", fogRow_);
+    uniform("uFogCount", fogCount_);
+    uniform("uAmbient", env_.ambient);
+    uniform("uFogColor", env_.fogColor);
+    uniform("uAge", env_.age);
+    uniform("uAo", env_.ao);
 }
 void Renderer::setCamera(const Camera& cam) {
     uniform("uCamPos", cam.pos);
@@ -523,6 +547,7 @@ void Renderer::render(const Camera& cam, int outW, int outH, float scale) {
     bind("uColor", 0, resolved_[cur_].tex[0]);
     bind("uBloom", 1, blur_[0].tex[0]);
     uniform("uExposure", env_.exposure);
+    uniform("uGrade", env_.grade);
     uniform("uSharp", 0.17f + 0.04f * std::max(0.0f, 1 - samples_ / 30.0f));  // 움직일 때 조금 더 또렷하게
     draw();
 #ifndef __EMSCRIPTEN__

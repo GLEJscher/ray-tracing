@@ -2,7 +2,7 @@
 layout(location = 0) out vec4 oColor;
 uniform sampler2D uColor, uBloom;
 uniform vec2 uSize;
-uniform float uExposure, uSharp;
+uniform float uExposure, uSharp, uGrade;
 
 vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 
@@ -11,7 +11,14 @@ vec3 develop(vec3 c) {
     c *= uExposure;
     float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
     c = max(mix(vec3(l), c, 1.06), 0.0) * pow(l / 0.12, 0.08);
-    return pow(aces(c), vec3(1.0 / 2.2));
+    c = pow(aces(c), vec3(1.0 / 2.2));
+    if (uGrade <= 0.0) return c;
+    // 영화처럼 색 보정: 밝은 곳은 금빛, 어두운 곳은 붉은 갈색으로 기울이고 색을 조금 진하게 합니다.
+    float y = dot(c, vec3(0.3, 0.59, 0.11));
+    vec3 g = c * mix(vec3(1.10, 0.95, 0.84), vec3(1.05, 1.0, 0.88), y);
+    g = mix(vec3(dot(g, vec3(0.3, 0.59, 0.11))), g, 1.12);
+    g = clamp(mix(g, g * g * (3.0 - 2.0 * g), 0.22), 0.0, 1.0);
+    return mix(c, g, uGrade);
 }
 vec3 texel(ivec2 p) { return develop(texelFetch(uColor, clamp(p, ivec2(0), ivec2(uSize) - 1), 0).rgb); }
 

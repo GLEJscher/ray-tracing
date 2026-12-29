@@ -53,7 +53,7 @@ private:
     Target raw_[2], light_[2], filtered_[2], merged_, resolved_[2], blur_[BLOOM_LEVELS];
     Environment env_;
     LightGrid grid_;   // 표 자체는 텍스처에 있고 여기서는 크기만 씁니다.
-    int gridStart_ = 0, coarse_ = 0;
+    int gridStart_ = 0, coarse_ = 0, fogRow_ = 0, fogCount_ = 0;
     Vec3 moon_, treeLo_, treeStep_;
     float moonSize_ = 0;
     Camera prev_{};

@@ -4,8 +4,20 @@
 namespace {
 
 const Vec3 STEEL{0.50f, 0.51f, 0.53f}, DARK{0.035f, 0.037f, 0.045f}, WOOD{0.26f, 0.14f, 0.07f};
-const Vec3 PINK{1.0f, 0.10f, 0.42f}, CYAN{0.08f, 0.75f, 1.0f}, AMBER{1.0f, 0.45f, 0.08f}, GREEN{0.12f, 1.0f, 0.42f}, RED{1.0f, 0.08f, 0.06f};
+// 주황이 바탕이고, 초록과 파랑 간판은 점처럼 찍습니다.
+const Vec3 ORANGE{1.0f, 0.30f, 0.04f}, CYAN{0.08f, 0.62f, 1.0f}, AMBER{1.0f, 0.45f, 0.08f}, GREEN{0.14f, 1.0f, 0.30f}, RED{1.0f, 0.08f, 0.04f};
+const Vec3 SODIUM{1.0f, 0.47f, 0.13f};  // 나트륨 가로등
 const Vec3 WARM{1.0f, 0.60f, 0.27f}, WHITE{0.95f, 0.97f, 1.0f};
+
+// 벽에서 뻗어 나온 나트륨 가로등. 골목 전체를 주황빛으로 채우는 주광입니다. p = 등의 위치, wall = 벽의 x
+void sodiumLamp(Builder& b, Vec3 p, float wall, float power) {
+    const Vec3 c{0.16f, 0.15f, 0.13f};
+    float k = wall > p.x ? 1.0f : -1.0f;
+    b.path({{wall, p.y - .55f, p.z}, {wall - k * .25f, p.y - .10f, p.z}, {p.x + k * .25f, p.y + .10f, p.z}}, .028f, MAT_METAL, c);
+    b.trim({p.x - .34f, p.y + .015f, p.z - .15f}, {p.x + .34f, p.y + .10f, p.z + .15f}, MAT_PAINT, c, 0.5f, -1);
+    b.trim({p.x - .20f, p.y + .10f, p.z - .10f}, {p.x + .24f, p.y + .16f, p.z + .10f}, MAT_PAINT, c, 0.5f, -1);
+    b.glow(p, {.24f, .015f, .11f}, 1, SODIUM, power);
+}
 
 // 줄무늬 천 차양. 앞자락이 물결처럼 늘어집니다.
 void awning(const Wall& w, float x, float y, float width, float depth, Vec3 c) {
@@ -118,8 +130,9 @@ void ramenShop(Builder& b, const Style& st) {
 }
 
 void alleyWalls(Builder& b) {
-    Style brick{MAT_BRICK, {0.42f, 0.19f, 0.13f}, .30f}, grey{MAT_CONCRETE, {0.36f, 0.35f, 0.34f}, .40f}, cream{MAT_PLASTER, {0.50f, 0.45f, 0.36f}, .35f};
-    Style dirty{MAT_TILE, {0.38f, 0.34f, 0.28f}, .30f}, blue{MAT_PLASTER, {0.28f, 0.34f, 0.36f}, .45f};
+    auto busy = [](Style s) { s.aircon = .42f; return s; };  // 실외기가 많이 달린 벽
+    Style brick{MAT_BRICK, {0.42f, 0.19f, 0.13f}, .30f}, grey{MAT_CONCRETE, {0.36f, 0.35f, 0.34f}, .40f}, cream = busy({MAT_PLASTER, {0.50f, 0.45f, 0.36f}, .35f});
+    Style dirty = busy({MAT_TILE, {0.38f, 0.34f, 0.28f}, .30f}), blue{MAT_PLASTER, {0.28f, 0.34f, 0.36f}, .45f};
     building(b, {-9, 0, 1.5f}, {-3.0f, 9.2f, 10}, brick, 1, 11);
     ramenShop(b, grey);
     building(b, {-9, 3.3f, -7}, {-3.3f, 13.0f, 1.5f}, [&] { Style s = grey; s.ground = .1f; s.aircon = 0; return s; }(), 1 | 4 | 8, 21);
@@ -188,11 +201,11 @@ void alleyWalls(Builder& b) {
 
 void alleyProps(Builder& b) {
     // --- 간판. 네온과 아크릴 간판을 섞었습니다. (벽에서 튀어나온 간판은 법선이 z축) ---
-    b.sign(SIGN_RAMYEON, {-2.60f, 4.6f, -.35f}, 0.48f, 1.0f, 2, PINK, 2.3f);
-    b.sign(SIGN_NORAEBANG, {2.42f, 5.0f, -5.6f}, 0.48f, 1.45f, 2, CYAN, 1.9f);
+    b.sign(SIGN_RAMYEON, {-2.60f, 4.6f, -.35f}, 0.48f, 1.0f, 2, ORANGE, 2.3f);
+    b.sign(SIGN_NORAEBANG, {2.42f, 5.0f, -5.6f}, 0.48f, 1.45f, 2, GREEN, 1.7f);
     b.sign(SIGN_BAR, {-2.18f, 3.75f, -9.2f}, 0.62f, 0.36f, 2, AMBER, 3.0f);
     b.boxSign(SIGN_24H, {2.45f, 3.9f, -14.6f}, 0.60f, 0.36f, 2, {0.10f, 0.55f, 0.28f}, 1.5f);
-    b.sign(SIGN_STARNIGHT, {0.0f, 4.75f, -25.86f}, 1.9f, 1.0f, 2, {0.50f, 0.16f, 1.0f}, 2.9f);
+    b.sign(SIGN_STARNIGHT, {0.0f, 4.75f, -25.86f}, 1.9f, 1.0f, 2, {0.10f, 0.42f, 1.0f}, 2.4f);
     b.sign(SIGN_BOWL, {-3.22f, 3.75f, -3.2f}, 0.75f, 0.62f, 0, RED, 2.0f);
     b.sign(SIGN_OPEN, {-2.92f, 2.45f, 4.15f}, 0.62f, 0.26f, 0, CYAN, 1.6f);
     b.boxSign(SIGN_COFFEE, {2.92f, 3.45f, 7.6f}, 1.2f, 0.42f, 0, {0.95f, 0.80f, 0.55f}, 0.9f);
@@ -201,6 +214,13 @@ void alleyProps(Builder& b) {
         b.trim(p, p + Vec3{.75f, .045f, .045f}, MAT_METAL, STEEL * .5f, 0.6f);
     for (int i = 0; i < 4; i++) b.lantern({-3.0f, 2.42f, -1.15f - i * 1.05f}, 0.16f);
     b.wire({-3.0f, 2.66f, -.8f}, {-3.0f, 2.66f, -4.6f}, .02f, 4, .008f);
+
+    // --- 가로등 ---
+    sodiumLamp(b, {1.95f, 5.3f, 4.6f}, 3.1f, 120);
+    sodiumLamp(b, {-2.0f, 5.5f, -6.4f}, -3.0f, 130);
+    sodiumLamp(b, {2.0f, 5.6f, -12.0f}, 3.2f, 130);
+    sodiumLamp(b, {-2.0f, 5.4f, -19.2f}, -3.2f, 140);
+    sodiumLamp(b, {1.9f, 6.2f, -24.0f}, 3.0f, 170);
 
     // --- 벽등 ---
     for (Vec3 p : {Vec3{2.72f, 3.05f, 5.0f}, Vec3{-2.82f, 3.0f, -18.3f}, Vec3{-2.62f, 3.4f, 7.9f}}) {
@@ -257,6 +277,60 @@ void alleyProps(Builder& b) {
     }
     for (int i = 0; i < 9; i++) b.trim({-1.7f + .377f * i, 2.42f, -26.06f}, {-1.34f + .377f * i, 3.1f, -26.0f}, MAT_SHUTTER, {0.34f, 0.35f, 0.37f}, 0.5f);  // 반쯤 올린 셔터
 
+    // --- 비상계단, 배관, 전선 뭉치 ---
+    Wall l1{b, {-3.0f, 0, 5.7f}, 0}, l2{b, {-3.3f, 0, -5.8f}, 0}, l3{b, {-2.9f, 0, -11.5f}, 0}, l4{b, {-3.2f, 0, -21.5f}, 0};
+    Wall r1{b, {3.1f, 0, 6.5f}, 1}, r2{b, {2.9f, 0, -1}, 1}, r3{b, {3.2f, 0, -9.5f}, 1}, r4{b, {3.0f, 0, -20.5f}, 1};
+    l1.fireEscape(2.1f, 3.75f, 2);
+    r3.fireEscape(1.3f, 3.85f, 3);
+    l4.fireEscape(1.0f, 4.0f, 3);
+    r1.pipes(-3.2f, -2.55f, 3.3f, 2, 3);
+    r2.pipes(-3.4f, 3.5f, 3.0f, 3, 5);
+    l3.pipes(-3.8f, 3.9f, 3.45f, 3, 7);
+    r4.pipes(-5.8f, 1.25f, 3.1f, 3, 9);
+    l4.pipes(-4.9f, -1.35f, 2.95f, 3, 11);
+    l1.tangle(3.3f, 2.75f, 9, 1);
+    r2.tangle(.1f, 3.75f, 10, 2);
+    l3.tangle(1.9f, 4.1f, 9, 3);
+    r3.tangle(-3.4f, 3.2f, 9, 4);
+    r4.tangle(-.9f, 3.7f, 8, 5);
+    l4.tangle(-3.6f, 3.6f, 8, 6);
+    cableBundle(b, {-2.9f, 4.7f, 4.4f}, {2.45f, 5.7f, 1.95f}, .35f, 1);
+    cableBundle(b, {2.45f, 5.9f, 1.85f}, {-3.2f, 5.6f, -6.2f}, .55f, 2);
+    cableBundle(b, {-2.45f, 6.3f, -14.6f}, {3.1f, 5.2f, -8.4f}, .5f, 3);
+    cableBundle(b, {-2.45f, 6.0f, -14.7f}, {3.0f, 5.4f, -21.0f}, .5f, 4);
+    bulbString(b, {-3.3f, 4.35f, -1.6f}, {2.9f, 4.5f, -2.2f}, .35f, 9);
+    bulbString(b, {-2.9f, 4.75f, -13.2f}, {3.2f, 4.6f, -13.6f}, .40f, 9);
+    bulbString(b, {-3.2f, 4.3f, -20.4f}, {3.0f, 4.4f, -20.9f}, .35f, 9);
+
+    // --- 뒷문마다 쌓인 짐과 쓰레기 ---
+    pallet(b, {-2.35f, 0, .55f});
+    woodCrate(b, {-2.58f, .125f, .55f}, {.24f, .19f, .28f}, .08f);
+    woodCrate(b, {-2.08f, .125f, .60f}, {.21f, .16f, .25f}, -.12f);
+    woodCrate(b, {-2.38f, .505f, .55f}, {.22f, .15f, .22f}, .25f);
+    tarpPile(b, {2.42f, 0, 4.55f}, {.78f, 1.10f, .72f}, {0.25f, 0.21f, 0.16f}, 2);
+    tarpPile(b, {-2.35f, 0, -19.6f}, {.75f, .95f, .85f}, {0.16f, 0.19f, 0.15f}, 5);
+    leaningPallet(b, {2.55f, 0, -3.6f}, 1.45f);
+    leaningPallet(b, {-2.45f, 0, -13.7f}, -1.60f);
+    leaningPallet(b, {2.62f, 0, -17.6f}, 1.60f);
+    woodCrate(b, {2.42f, 0, -11.6f}, {.30f, .22f, .24f}, .2f);
+    woodCrate(b, {2.50f, .44f, -11.6f}, {.22f, .16f, .20f}, -.25f);
+    woodCrate(b, {-2.50f, 0, -25.3f}, {.32f, .26f, .28f}, .3f);
+    cartons(b, {2.35f, 0, 2.75f}, 11);
+    cartons(b, {-2.55f, 0, -9.0f}, 13);
+    cartons(b, {2.35f, 0, -23.2f}, 15);
+    trashBags(b, {-2.45f, 0, -10.2f}, 4, 21);
+    trashBags(b, {2.45f, 0, -13.7f}, 4, 23);
+    rubble(b, {2.25f, 0, 1.15f}, 13, 1);
+    rubble(b, {-2.35f, 0, -15.5f}, 13, 2);
+    rubble(b, {2.2f, 0, -4.6f}, 11, 3);
+    rubble(b, {-2.3f, 0, -23.4f}, 12, 4);
+    litter(b, {-2.6f, 0, -25.5f}, {2.5f, 0, 8.5f}, 95, 7);
+
+    // --- 아크릴 간판: 주황 바탕에 초록과 파랑을 하나씩 ---
+    b.boxSign(SIGN_BUNSIK, {2.50f, 4.15f, 2.75f}, 0.41f, 0.85f, 2, {1.0f, 0.20f, 0.012f}, 1.25f);
+    b.boxSign(SIGN_YAKGUK, {-2.40f, 5.6f, -11.4f}, 0.43f, 0.90f, 2, {0.03f, 0.26f, 0.80f}, 1.5f);
+    b.boxSign(SIGN_COFFEE, {2.45f, 5.7f, -16.6f}, 0.52f, 0.30f, 2, {0.08f, 0.62f, 0.10f}, 1.5f);
+
     // --- 거울 공과 유리 공 (받침대 위 조형물) ---
     b.box({-1.65f, 0, -15.9f}, {-0.95f, 0.45f, -15.2f}, MAT_CONCRETE, {0.36f, 0.35f, 0.34f});
     b.ball({-1.3f, 0.97f, -15.55f}, 0.52f, MAT_MIRROR, {0.95f, 0.95f, 0.97f});
@@ -282,7 +356,7 @@ void buildPlaza(Builder& b) {
         b.box({-w, i * .15f, -46 - w}, {w, .15f + i * .15f, -46 + w}, MAT_STONE, {0.38f, 0.37f, 0.36f}, 0.55f);
     }
     b.ball({0, 2.05f, -46}, 1.6f, MAT_MIRROR, {0.95f, 0.95f, 0.97f});
-    for (float x : {-2.02f, 2.02f}) b.glow({x, 0.31f, -46}, {0.03f, 0.012f, 1.9f}, 1, x < 0 ? PINK : CYAN, 8.0f);
+    for (float x : {-2.02f, 2.02f}) b.glow({x, 0.31f, -46}, {0.03f, 0.012f, 1.9f}, 1, x < 0 ? ORANGE : CYAN, 8.0f);
     // 광장 바닥의 보도블록 띠와 경계석
     for (float x : {-10.2f, 7.4f}) b.box({x, 0, -61.8f}, {x + 2.8f, .07f, -30.2f}, MAT_PAVER, {0.40f, 0.36f, 0.33f}, 0.8f);
     for (float x : {-7.4f, 7.25f}) b.box({x, 0, -61.8f}, {x + .15f, .10f, -30.2f}, MAT_STONE, {0.44f, 0.43f, 0.42f}, 0.8f);
@@ -313,7 +387,7 @@ void buildPlaza(Builder& b) {
 
     // --- 오른쪽: 오락실과 자판기 ---
     Wall r1{b, {11, 0, -37.5f}, 1}, r2{b, {10.7f, 0, -53.5f}, 1};
-    b.sign(SIGN_ORAKSIL, {10.92f, 4.5f, -37.5f}, 2.0f, 0.80f, 0, PINK, 2.4f);
+    b.sign(SIGN_ORAKSIL, {10.92f, 4.5f, -37.5f}, 2.0f, 0.80f, 0, ORANGE, 2.4f);
     r1.shop(0, .45f, 5.4f, 2.1f, {0.62f, 0.62f, 1.0f}, 1.1f, 51);
     r1.door(-4.2f, 1.0f, 2.2f, {0.18f, 0.05f, 0.09f});
     r1.shutter(5.4f, 2.8f, 2.6f, {0.32f, 0.32f, 0.35f});
@@ -403,9 +477,18 @@ Scene buildAlley() {
     buildPlaza(b);
     buildSkyline(b);
     Environment& e = b.s.env;
+    e.skyLow = {0.105f, 0.042f, 0.018f};
+    e.skyHigh = {0.026f, 0.013f, 0.011f};
     e.wet = 1;
-    e.haze = 0.00035f;
-    e.exposure = 2.3f;
+    e.haze = 0.00012f;
+    e.fog = 0.027f;
+    e.ambient = {0.060f, 0.028f, 0.012f};
+    e.age = 1;
+    e.ao = 0.75f;
+    e.grade = 0.8f;
+    e.fogStart = 5;
+    e.fogColor = {0.075f, 0.030f, 0.010f};
+    e.exposure = 2.0f;
     e.lo = {-34, 0, -88};
     e.hi = {34, 42, 32};
     return b.finish();

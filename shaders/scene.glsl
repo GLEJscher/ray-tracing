@@ -13,7 +13,7 @@ const float FAR = 1000.0;
 
 // src/scene.h의 Material과 값이 같아야 합니다.
 const int MAT_WINDOWS = 3, MAT_PAINT = 4, MAT_MIRROR = 6, MAT_GLASS = 7, MAT_AIRCON = 8, MAT_SHUTTER = 9, MAT_WOOD = 12, MAT_FOLIAGE = 14;
-const int MAT_GARDEN = 15, MAT_GRAVEL = 16, MAT_PANE = 18, MAT_POSTER = 25, MAT_HILL = 26, MAT_GRATE = 27;
+const int MAT_GARDEN = 15, MAT_GRAVEL = 16, MAT_PANE = 18, MAT_FABRIC = 20, MAT_POSTER = 25, MAT_HILL = 26, MAT_GRATE = 27;
 const int MAT_GLOW = 40;      // 이 번호부터는 스스로 빛나는 재질
 const int MAT_SIGN = 40, MAT_SHOP = 41, MAT_LANTERN = 42, MAT_BOX_SIGN = 43, MAT_LAMP = 44, MAT_SHOJI = 45, MAT_PANEL = 46, MAT_AD = 47;
 const int BOX = 0, CAPSULE = 1, SPHERE = 2, TRIANGLE = 3, QUAD = 4;

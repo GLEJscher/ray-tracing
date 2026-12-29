@@ -440,3 +440,141 @@ void rock(Builder& b, Vec3 p, Vec3 radius, int seed, Vec3 color) {
     b.blob(p + UP * (radius.y * .35f), radius, .26f, seed, std::max(radius.x, radius.z) > .35f ? 11 : 6, MAT_ROCK, color, 0.9f);
     if (radius.y > .18f) b.block(p - Vec3{radius.x, 0, radius.z} * .72f, p + Vec3{radius.x * .72f, radius.y * 1.18f, radius.z * .72f});
 }
+
+// ---- 뒷골목의 살림살이 ----
+void Wall::fireEscape(float x, float y, int floors) const {
+    const Vec3 iron{0.10f, 0.09f, 0.085f};
+    const float w = 1.45f, d = .92f, step = 2.9f;
+    for (int f = 0; f < floors; f++) {
+        float y0 = y + f * step;
+        box({x - w, y0 - .05f, 0}, {x + w, y0, d}, MAT_GRATE, iron * 2.2f, 0.6f, 0, true);
+        box({x - w, y0 - .13f, d - .04f}, {x + w, y0 + .01f, d}, MAT_PAINT, iron, 0.6f);
+        for (float k : {-w + .1f, w - .1f}) tube({x + k, y0 - .75f, 0}, {x + k, y0 - .08f, d - .05f}, .022f, MAT_METAL, iron);
+        for (float h : {.5f, 1.0f}) {  // 난간
+            tube({x - w, y0 + h, d - .02f}, {x + w, y0 + h, d - .02f}, .019f, MAT_METAL, iron);
+            for (float k : {-w, w}) tube({x + k, y0 + h, 0}, {x + k, y0 + h, d - .02f}, .019f, MAT_METAL, iron);
+        }
+        for (int i = 0; i <= 10; i++) tube({x - w + 2 * w * i / 10, y0, d - .02f}, {x - w + 2 * w * i / 10, y0 + 1.0f, d - .02f}, i % 5 ? .009f : .019f, MAT_METAL, iron);
+        if (f + 1 == floors) break;
+        float k = f % 2 ? -1.0f : 1.0f;  // 다음 층으로 오르는 계단. 층마다 방향이 바뀝니다.
+        for (float z : {d * .48f, d * .92f}) {
+            tube({x - k * w * .85f, y0, z}, {x + k * w * .55f, y0 + step, z}, .026f, MAT_METAL, iron);
+            tube({x - k * w * .85f, y0 + .85f, z}, {x + k * w * .55f, y0 + step + .85f, z}, .015f, MAT_METAL, iron);
+        }
+        for (int i = 1; i < 12; i++) {
+            float t = i / 12.0f, cx = x + k * w * (-.85f + 1.4f * t);
+            box({cx - .11f, y0 + step * t - .015f, d * .48f}, {cx + .11f, y0 + step * t + .015f, d * .92f}, MAT_PAINT, iron * 1.5f, 0.6f);
+        }
+    }
+    for (float z : {d * .35f, d * .75f}) tube({x + w * .75f, y - 1.5f, z}, {x + w * .75f, y, z}, .018f, MAT_METAL, iron);  // 접이식 사다리
+    for (int i = 0; i < 5; i++) tube({x + w * .75f, y - 1.45f + i * .3f, d * .35f}, {x + w * .75f, y - 1.45f + i * .3f, d * .75f}, .012f, MAT_METAL, iron);
+}
+void Wall::pipes(float x0, float x1, float y, int n, int seed) const {
+    Random r(seed);
+    for (int i = 0; i < n; i++) {
+        float rad = r(.022f, .055f), z = rad + .03f, h = y + i * .15f, down = x1 - i * .17f;
+        Vec3 c = r() > .5f ? Vec3{0.24f, 0.20f, 0.17f} : r() > .5f ? Vec3{0.12f, 0.19f, 0.17f} : Vec3{0.30f, 0.28f, 0.25f};
+        b.path({at({x0, h, z}), at({down - .08f, h, z}), at({down, h - .08f, z}), at({down, r(.05f, .9f), z})}, rad, MAT_PAINT, c);
+        for (float t = .15f; t < 1; t += .35f) {  // 이음매
+            Vec3 p{x0 + (down - x0) * t, h, z};
+            tube(p - Vec3{.03f, 0, 0}, p + Vec3{.03f, 0, 0}, rad * 1.35f, MAT_PAINT, c * .8f);
+        }
+        if (r() > .4f) {  // 밸브
+            b.lathe(at({down, 1.15f, z + rad}), {{0, -.01f}, {.055f, -.01f}, {.065f, 0}, {.055f, .01f}, {0, .01f}}, 10, MAT_PAINT, {0.42f, 0.05f, 0.03f}, 0.5f);
+        }
+    }
+}
+void Wall::tangle(float x, float y, int n, int seed) const {
+    Random r(seed);
+    box({x - .19f, y, 0}, {x + .19f, y + .52f, .20f}, MAT_PAINT, {0.30f, 0.30f, 0.27f}, 0.6f);
+    for (int i = 0; i < n; i++) {
+        float side = i % 2 ? 1.0f : -1.0f;
+        b.wire(at({x + r(-.15f, .15f), y + r(0, .5f), .17f}), at({x + side * r(.5f, 2.2f), y + r(-.1f, .9f), .05f}), r(.18f, .75f), 7, r(.006f, .015f));
+    }
+    for (int i = 0; i < 2; i++) {  // 둥글게 감아 걸어 둔 여분의 전선
+        Vec3 c{x + r(-.7f, .7f), y - r(.05f, .3f), .10f + .05f * i}, prev{};
+        for (int k = 0; k <= 12; k++) {
+            Vec3 p = c + Vec3{std::sin(TAU * k / 12) * .17f, std::cos(TAU * k / 12) * .24f, .02f * std::sin(k * 2.0f)};
+            if (k) tube(prev, p, .013f, MAT_PAINT, DARK);
+            prev = p;
+        }
+    }
+}
+void pallet(Builder& b, Vec3 p) {
+    const Vec3 wood{0.24f, 0.16f, 0.10f};
+    for (float z : {-.45f, 0.0f, .45f}) b.trim(p + Vec3{-.55f, 0, z - .045f}, p + Vec3{.55f, .10f, z + .045f}, MAT_WOOD, wood * .8f, 0.9f);
+    for (int i = 0; i < 6; i++) b.trim(p + Vec3{-.55f + i * .19f, .10f, -.5f}, p + Vec3{-.41f + i * .19f, .125f, .5f}, MAT_WOOD, wood * (.8f + .08f * (i * 5 % 4)), 0.9f);
+    b.block(p + Vec3{-.55f, 0, -.5f}, p + Vec3{.55f, .125f, .5f});
+}
+void leaningPallet(Builder& b, Vec3 p, float yaw) {
+    const float tilt = -.24f;
+    const Vec3 up{-std::sin(yaw) * std::sin(tilt), std::cos(tilt), std::cos(yaw) * std::sin(tilt)}, wood{0.25f, 0.16f, 0.10f};
+    const Vec3 across{std::cos(yaw), 0, std::sin(yaw)};
+    for (int i = 0; i < 6; i++) b.tilted(p + up * (.08f + i * .19f), {.5f, .06f, .011f}, yaw, tilt, MAT_WOOD, wood * (.75f + .1f * (i * 3 % 4)), 0.9f);
+    for (float k : {-.42f, 0.0f, .42f}) b.tilted(p + up * .55f + across * k + cross(up, across) * .05f, {.04f, .55f, .04f}, yaw, tilt, MAT_WOOD, wood * .7f, 0.9f);
+}
+void woodCrate(Builder& b, Vec3 p, Vec3 h, float yaw) {
+    const Vec3 wood{0.23f, 0.15f, 0.09f}, c = p + UP * h.y;
+    b.tilted(c, h, yaw, 0, MAT_WOOD, wood, 0.9f, true);
+    for (float k : {-1.0f, 1.0f}) {  // 덧댄 테두리
+        b.tilted(c + UP * (k * (h.y - .035f)), {h.x + .014f, .035f, h.z + .014f}, yaw, 0, MAT_WOOD, wood * 1.35f, 0.9f);
+        b.tilted(c + Vec3{std::cos(yaw), 0, std::sin(yaw)} * (k * (h.x - .035f)), {.035f, h.y - .07f, h.z + .012f}, yaw, 0, MAT_WOOD, wood * 1.2f, 0.9f);
+    }
+}
+void tarpPile(Builder& b, Vec3 p, Vec3 h, Vec3 color, int seed) {
+    auto soft = [](float x, float a, float c) { x = std::clamp((x - a) / (c - a), 0.0f, 1.0f); return x * x * (3 - 2 * x); };
+    b.surface([&](float u, float v) {
+        float x = u * 2 - 1, z = 1 - v * 2, edge = std::max(std::fabs(x), std::fabs(z));
+        float under = .72f + .28f * soft(x + .35f * z, -.45f, .15f) - .24f * soft(z, -.05f, .5f);          // 밑에 놓인 상자들의 높낮이
+        float drop = 1 - soft(edge, .52f, 1.0f), hang = 1 - drop;
+        float fold = std::sin((x * 5 - z * 6) * 2.6f + seed + 2 * wobble({x * 2, 1, z * 2}, seed)) * .06f * (hang + .2f) + .02f * wobble({x * 4, z * 4, 1}, seed);
+        return p + Vec3{x * h.x * (1 + fold), h.y * under * drop + .015f + .03f * (1 + wobble({x * 3, 0, z * 3}, seed)) * hang + .6f * fold * drop, z * h.z * (1 + fold)};
+    }, 26, 26, MAT_FABRIC, color, 1.0f);
+    b.block(p - Vec3{h.x, 0, h.z} * .72f, p + Vec3{h.x * .72f, h.y * .85f, h.z * .72f});
+}
+void litter(Builder& b, Vec3 lo, Vec3 hi, int n, int seed) {
+    Random r(seed);
+    for (int i = 0; i < n; i++) {
+        bool board = r() > .72f;  // 골판지 또는 종이
+        // 길 가장자리에 더 많이 쌓입니다.
+        float t = r(), side = r() > .5f ? 1.0f : 0.0f, x = lo.x + (hi.x - lo.x) * std::fabs(side - .42f * t * t * 1.2f);
+        float a = r(0, TAU), w = board ? r(.14f, .30f) : r(.05f, .12f), l = w * r(.65f, 1.5f), y = .012f + .0015f * i / n + (board ? .006f : 0);
+        Vec3 u{std::cos(a) * w * 2, r(0, .03f), std::sin(a) * w * 2}, v{std::sin(a) * l * 2, r(0, .03f), -std::cos(a) * l * 2};
+        Vec3 c = board ? Vec3{0.30f, 0.20f, 0.11f} * r(.6f, 1.1f) : Vec3{0.52f, 0.47f, 0.38f} * r(.5f, 1.0f);
+        const size_t from = b.s.faces.size();
+        b.quad(Vec3{x, lo.y + y, r(lo.z, hi.z)} - u * .5f - v * .5f, u, v, !board && r() > .6f ? MAT_POSTER : MAT_FABRIC, c, 0.9f, std::floor(r(0, 60)));
+        b.markSmall(from);
+    }
+}
+void rubble(Builder& b, Vec3 p, int n, int seed) {
+    Random r(seed);
+    for (int i = 0; i < n; i++) {
+        float d = .42f * std::sqrt(r()), a = r(0, TAU);
+        Vec3 h = r() > .3f ? Vec3{r(.04f, .11f), r(.025f, .035f), r(.035f, .055f)} : Vec3{r(.15f, .32f), .012f, r(.03f, .05f)};
+        b.tilted(p + Vec3{std::cos(a) * d, h.y + r(0, .10f) * (1 - d * 2), std::sin(a) * d}, h, r(0, TAU), r(-.35f, .35f), h.y > .02f ? MAT_CONCRETE : MAT_WOOD,
+                 h.y > .02f ? Vec3{0.40f, 0.20f, 0.13f} * r(.6f, 1.1f) : Vec3{0.24f, 0.16f, 0.10f}, 0.9f);
+    }
+}
+void cableBundle(Builder& b, Vec3 from, Vec3 to, float sag, int seed) {
+    Random r(seed);
+    b.wire(from, to, sag, 10, .030f);
+    for (int i = 0; i < 5; i++) {
+        Vec3 o{r(-.05f, .05f), r(-.06f, .05f), r(-.05f, .05f)};
+        b.wire(from + o, to - o, sag * r(.95f, 1.25f), 10, r(.009f, .017f));
+    }
+    for (int i = 0; i < 6; i++) {  // 군데군데 고리처럼 처진 가닥
+        float t0 = r(.05f, .75f), t1 = t0 + r(.08f, .20f);
+        auto on = [&](float t) { Vec3 q = from + (to - from) * t; q.y -= sag * 4 * t * (1 - t); return q; };
+        b.wire(on(t0), on(t1), r(.18f, .5f), 7, r(.008f, .014f));
+    }
+}
+void bulbString(Builder& b, Vec3 from, Vec3 to, float sag, int n) {
+    b.wire(from, to, sag, n > 8 ? 9 : 6, .009f);
+    for (int i = 1; i < n; i++) {
+        float t = (float)i / n;
+        Vec3 q = from + (to - from) * t;
+        q.y -= sag * 4 * t * (1 - t);
+        b.tube(q, q - UP * .06f, .018f, MAT_PAINT, DARK);
+        b.ball(q - UP * .115f, .048f, MAT_LAMP, {0.62f, 0.36f, 0.14f});
+    }
+}

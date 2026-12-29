@@ -17,6 +17,8 @@ enum NeonSign {
     SIGN_STATION,    // 별밤역
     SIGN_EXIT,       // 출구
     SIGN_MOON,       // 초승달과 별 그림
+    SIGN_BUNSIK,     // 분식
+    SIGN_YAKGUK,     // 약국
     SIGN_COUNT
 };
 

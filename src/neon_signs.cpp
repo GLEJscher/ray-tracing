@@ -69,6 +69,10 @@ struct Pen {
             line(r, {{.3f, 0}, {.3f, 1}});
             line(r, {{.3f, .5f}, {1, .5f}});
         }
+        if (v == "ㅑ") {
+            line(r, {{.3f, 0}, {.3f, 1}});
+            for (float y : {.34f, .68f}) line(r, {{.3f, y}, {1, y}});
+        }
         if (v == "ㅕ") {
             line(r, {{.8f, 0}, {.8f, 1}});
             line(r, {{.0f, .68f}, {.8f, .68f}});
@@ -163,6 +167,14 @@ SignDrawing draw(int id) {
             p.syllable({-.30f, -.36f, .30f, .32f}, "ㄹ", "ㅐ");
             p.syllable({-.30f, -1.26f, .30f, -.54f}, "ㅂ", "ㅏ", "ㅇ");
             return {p, .48f, 1.45f};
+        case SIGN_BUNSIK:
+            p.syllable({-.30f, .10f, .30f, .82f}, "ㅂ", "ㅜ", "ㄴ");
+            p.syllable({-.30f, -.82f, .30f, -.10f}, "ㅅ", "ㅣ", "ㄱ");
+            return {p, .48f, 1.0f};
+        case SIGN_YAKGUK:
+            p.syllable({-.30f, .10f, .30f, .82f}, "ㅇ", "ㅑ", "ㄱ");
+            p.syllable({-.30f, -.82f, .30f, -.10f}, "ㄱ", "ㅜ", "ㄱ");
+            return {p, .48f, 1.0f};
         case SIGN_BAR:
             p.word("BAR", {-.46f, -.2f, .46f, .2f}, .12f);
             return {p, .62f, .36f};

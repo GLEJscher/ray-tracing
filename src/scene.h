@@ -84,6 +84,12 @@ struct Item {
 struct Environment {
     Vec3 skyLow{0.075f, 0.032f, 0.095f}, skyHigh{0.012f, 0.014f, 0.035f};
     float haze = 0.0011f, stars = 0, exposure = 1.9f, wet = 0;
+    float fog = 0, fogStart = 5;        // 멀수록 짙어지는 안개의 진하기(미터당)와 시작 거리. 이보다 가까운 곳은 맑습니다.
+    Vec3 fogColor{};                    // 안개가 조명과 상관없이 띠는 색
+    Vec3 ambient{};                     // 0이 아니면 퍼진 빛을 두 번까지만 따라가고, 나머지는 이 값으로 어림합니다.
+    float age = 0;                      // 녹, 때, 닳은 모서리의 세기 (0 = 깨끗함)
+    float ao = 0;                       // 구석과 틈의 그늘을 진하게 하는 정도
+    float grade = 0;                    // 따뜻한 색 보정의 세기
     int floor = MAT_ASPHALT;
     Vec3 spawn{0.3f, 0, 7.5f};  // 발 위치
     float spawnYaw = 0;

@@ -10,6 +10,7 @@ uniform int uFrame, uBounces;
 uniform vec3 uSkyLow, uSkyHigh;
 uniform vec4 uMoon;      // 달의 방향과 겉보기 반지름. 달이 없으면 반지름 0
 uniform float uStars;
+uniform vec3 uAmbient;   // 끝까지 따라가지 않은 퍼진 빛의 어림값. 0이면 어림하지 않습니다.
 
 uint gSeed;
 float rnd() {   // PCG 난수
@@ -285,7 +286,15 @@ void main() {
             }
         }
         // 퍼진 빛은 거울에 비친 빛보다 한 번 덜 따라갑니다. 네 번째 확산광은 눈에 띄지 않습니다.
-        if (bounce + 1 >= (lobe < 0.0 ? uBounces : min(uBounces, 3))) break;
+        bool guess = uAmbient.r > 0.0;
+        if (bounce + 1 >= (lobe < 0.0 ? uBounces : min(uBounces, guess ? 2 : 3))) {
+            if (guess && !first) {
+                vec3 rest = min(through * scatter * uAmbient, vec3(cap));
+                if (viaSpecular) specular += rest;
+                else diffuse += rest;
+            }
+            break;
+        }
 
         lastP = ro;
         lastN = hit.n;

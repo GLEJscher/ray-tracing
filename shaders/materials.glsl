@@ -8,6 +8,7 @@ struct Surface {
     bool metal;
 };
 uniform float uWet;      // 비에 젖은 정도
+uniform float uAge;      // 녹, 때, 닳은 모서리의 세기
 const float TEX_GRIME = 17.0;
 
 float hash21(vec2 p) {
@@ -37,6 +38,32 @@ void puddles(vec3 p, float spread, inout Surface s) {
     s.f0 = 0.035;
     vec2 ripple = vec2(noise(p.xz * 3.0 + 40.0) - 0.5, noise(p.xz * 3.0 + 71.0) - 0.5) * 0.010;
     s.n = normalize(mix(s.n, vec3(ripple.x, 1.0, ripple.y), max(puddle, 0.5 * damp)));
+}
+
+// 세월의 흔적: 쇠붙이에는 녹이 번지고, 벽에는 그을음과 녹물이 흘러내립니다.
+void weather(int mat, vec2 m, bool wall, vec4 g, float streak, float worn, float iron, float spread, inout Surface s) {
+    vec4 f = grimeAt(m * 2.3 + 5.0, spread * 2.3);
+    bool painted = mat == MAT_PAINT || mat == MAT_AIRCON || mat == MAT_SHUTTER || mat == MAT_GRATE;
+    if (painted || mat == 5) {
+        float k = f.b * 0.55 + f.r * 0.30 + g.b * 0.15 + 0.17 * worn * (0.3 + g.r) + (wall ? 0.16 * (streak - 0.5) : 0.0);
+        float edge = mat == 5 ? 0.585 : 0.555, rust = smoothstep(edge, edge + 0.045, k) * iron * uAge;
+        float rim = smoothstep(edge - 0.03, edge, k) * iron * uAge * (1.0 - rust);   // 칠이 들뜬 테두리
+        vec3 brown = mix(vec3(0.095, 0.041, 0.019), vec3(0.20, 0.085, 0.032), smoothstep(0.35, 0.7, f.r)) * (0.6 + 0.9 * g.b);
+        s.albedo = mix(s.albedo * (1.0 - 0.35 * rim), brown, rust);
+        s.rough = mix(s.rough, 0.92, rust);
+        if (rust > 0.5) { s.metal = false; s.f0 = 0.03; }
+        return;
+    }
+    if (mat == MAT_WOOD || mat == MAT_POSTER || mat == MAT_PANE) return;
+    // 벽과 바닥: 색이 빠진 큰 얼룩, 위에서 흘러내린 검은 자국, 군데군데 녹물
+    float tone = dot(s.albedo, vec3(0.3, 0.6, 0.1)), stain = smoothstep(0.42, 0.68, f.r * 0.6 + g.r * 0.4);
+    s.albedo = mix(s.albedo, tone * vec3(1.02, 0.80, 0.58), 0.55 * uAge * stain);
+    if (!wall) { s.albedo *= 1.0 - 0.35 * uAge * smoothstep(0.5, 0.7, f.b); return; }
+    float run = smoothstep(0.52, 0.70, streak) * smoothstep(0.35, 0.6, g.r + 0.25 * (f.b - 0.5));
+    s.albedo *= 1.0 - 0.62 * uAge * run;
+    float tea = smoothstep(0.60, 0.72, f.g) * smoothstep(0.50, 0.62, f.b);
+    s.albedo = mix(s.albedo, tone * vec3(1.5, 0.62, 0.22), 0.6 * uAge * tea);
+    s.rough = min(s.rough + 0.12 * uAge * stain, 1.0);
 }
 
 // ---- 유리창 너머의 방. 실제로는 평평한 판이지만, 보는 방향에 맞춰 안쪽 벽과 바닥을 계산해 깊이를 만듭니다. ----
@@ -291,12 +318,14 @@ Surface surfaceAt(Hit hit, vec3 p, vec3 rd, float spread) {
     vec3 U = an.x > max(an.y, an.z) ? vec3(0, 0, 1) : vec3(1, 0, 0), V = an.y > max(an.x, an.z) ? vec3(0, 0, 1) : vec3(0, 1, 0);
     vec2 m = vec2(dot(p, U), dot(p, V));
     vec2 face = vec2(0.0), faceHalf = vec2(1.0);
+    float worn = 0.0, iron = 0.0;   // 닳기 쉬운 모서리, 녹이 슬 만한 크기의 쇠붙이인지
     if (hit.shape == CAPSULE && !ground) {
         vec3 axis = normalize(h - center), t, b;
         basis(axis, t, b);
         m = vec2(atan(dot(hit.n, b), dot(hit.n, t)) * max(param, 0.05), dot(p - center, axis));
         U = cross(axis, hit.n);
         V = axis;
+        iron = step(0.018, param);
         param = 0.0;
     } else if (hit.shape == BOX && !ground) {
         vec3 q = p - center;
@@ -309,9 +338,16 @@ Surface surfaceAt(Hit hit, vec3 p, vec3 rd, float spread) {
         float r = min(0.018, 0.22 * min(h.x, min(h.y, h.z)));
         vec3 edge = (1.0 - smoothstep(vec3(0.0), vec3(r), h - abs(q))) * (1.0 - an) * step(vec3(r * 1.5), h) * step(spread, r * 2.0);
         s.n = normalize(s.n + sign(q) * edge * 0.75);
+        vec3 near = (1.0 - smoothstep(vec3(0.0), vec3(0.05), h - abs(q))) * (1.0 - an);
+        worn = max(near.x, max(near.y, near.z));
+        float big = max(h.x, max(h.y, h.z));
+        iron = step(0.16, big) * step(0.05, h.x + h.y + h.z - big);   // 병이나 캔 같은 작은 물건은 녹슬지 않습니다.
     }
 
     if (hit.mat == 19 && hit.shape >= TRIANGLE && an.x > an.z) { m = m.yx; vec3 k = U; U = V; V = k; }   // 기와는 물매를 따라 놓입니다.
+
+    // 접힌 천은 면마다 방향이 달라서, 이음매가 생기지 않게 하나로 이어지는 좌표를 씁니다.
+    if (hit.mat == MAT_FABRIC && hit.shape >= TRIANGLE) m = p.xz + p.y * vec2(0.6, 0.8);
 
     int info = uRow.w + hit.mat;
     vec4 k0 = fetchRow(0, info), k1 = fetchRow(1, info);
@@ -327,18 +363,19 @@ Surface surfaceAt(Hit hit, vec3 p, vec3 rd, float spread) {
     s.rough = clamp(b.z * 2.0 * (ground ? 1.0 : base) * k0.w, 0.03, 1.0);
     s.f0 = k0.y;
     s.metal = k1.x > 0.5 && a.a > 0.5;
-    vec2 bump = (b.xy * 2.0 - 1.0) * k0.z;
+    vec2 bump = (b.xy * 2.0 - 1.0) * k0.z * (1.0 + 0.45 * uAge);
     s.n = normalize(s.n + U * bump.x + V * bump.y);
 
     // 넓은 얼룩과 벽을 타고 흐른 자국. 같은 무늬가 반복되는 티를 없앱니다.
     vec4 g = grimeAt(m + center.yx * 0.7, spread);
     float dirt = k1.y, streak = an.y < 0.5 ? grimeAt(vec2(m.x, m.y * 0.6 + 3.0), spread).g : 0.5;
     s.albedo *= mix(1.0, (0.45 + 1.1 * g.r) * (0.55 + 0.9 * streak), dirt);
+    if (uAge > 0.0) weather(hit.mat, m, an.y < 0.5, g, streak, worn, iron, spread, s);
     if (an.y < 0.5 && uFloor != MAT_GRAVEL) {   // 땅에서 튄 흙과 습기
         float low = smoothstep(0.75, 0.0, p.y - 0.5 * (g.b - 0.4));
         s.albedo *= 1.0 - 0.45 * low * dirt;
     }
-    if (uWet > 0.0 && !s.metal) {
+    if (uWet > 0.0 && !s.metal && hit.mat != MAT_FABRIC) {
         float wet = uWet * (an.y > 0.5 ? 1.0 : smoothstep(0.42, 0.62, streak) * 0.8);
         s.rough = mix(s.rough, min(s.rough, 0.28), wet);
         s.albedo *= 1.0 - 0.35 * wet;

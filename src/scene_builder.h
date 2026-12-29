@@ -124,6 +124,9 @@ struct Wall {
     void meters(float x, float y, int n) const;
     void poster(float x, float y, float w, float h, float seed) const;
     void vending(float x, Vec3 color, int seed) const;
+    void fireEscape(float x, float y, int floors) const;              // 비상계단. y = 첫 발판의 높이
+    void pipes(float x0, float x1, float y, int n, int seed) const;   // 벽을 타고 가다 꺾여 내려오는 배관 묶음
+    void tangle(float x, float y, int n, int seed) const;             // 배전함과 늘어진 전선 뭉치
 };
 
 struct Style {
@@ -152,6 +155,14 @@ void bench(Builder& b, Vec3 p, bool alongZ);
 void bottles(Builder& b, Vec3 p, Vec3 step, int n, int seed);
 void bowl(Builder& b, Vec3 p, float r, Vec3 color);
 void trafficCone(Builder& b, Vec3 p);
+void pallet(Builder& b, Vec3 p);
+void leaningPallet(Builder& b, Vec3 p, float yaw);
+void woodCrate(Builder& b, Vec3 p, Vec3 half, float yaw);
+void tarpPile(Builder& b, Vec3 p, Vec3 half, Vec3 color, int seed);      // 천으로 덮어 둔 짐 더미
+void litter(Builder& b, Vec3 lo, Vec3 hi, int n, int seed);              // 바닥에 흩어진 종이와 골판지
+void rubble(Builder& b, Vec3 p, int n, int seed);                        // 깨진 벽돌과 널빤지 조각
+void cableBundle(Builder& b, Vec3 from, Vec3 to, float sag, int seed);   // 굵은 줄에 가는 전선이 감기고 처진 다발
+void bulbString(Builder& b, Vec3 from, Vec3 to, float sag, int n);       // 전구 줄. 보이기만 하고 조명으로 계산하지 않습니다.
 void waterTank(Builder& b, Vec3 p, float r, Vec3 color);
 void tree(Builder& b, Vec3 p, float size, int picture, Vec3 color, int seed);
 void rock(Builder& b, Vec3 p, Vec3 radius, int seed, Vec3 color = {0.30f, 0.30f, 0.29f});
