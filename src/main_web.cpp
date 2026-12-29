@@ -44,7 +44,7 @@ bool onKey(int type, const EmscriptenKeyboardEvent* e, void*) {
     else if (is("ShiftLeft") || is("ShiftRight")) input.run = down;
     else if (is("KeyR")) { if (down) player.reset(scene); }
     else if (is("Space")) input.up = down;
-    else if (is("KeyC")) input.down = down;  // Ctrl은 브라우저 단축키(Ctrl+W 등)와 겹쳐서 쓰지 않습니다.
+    else if (is("KeyC")) { input.down = down; if (down && !e->repeat) player.toggleCrouch(); }  // Ctrl은 브라우저 단축키(Ctrl+W 등)와 겹쳐서 쓰지 않습니다.
     else if (is("KeyF")) { if (down && !e->repeat) player.toggleFly(scene); }
     else if (is("KeyM")) { if (down && !e->repeat) enterMap((map + 1) % MAP_COUNT); }
     else if (std::strlen(e->code) == 6 && !std::strncmp(e->code, "Digit", 5) && e->code[5] >= '1' && e->code[5] <= '4') {
