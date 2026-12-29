@@ -143,8 +143,8 @@ int main(int argc, char** argv) {
     Quality quality;
     struct Events {
         Quality* quality;
-        bool nextMap, toggleFly;
-    } events{&quality, false, false};
+        bool nextMap, toggleFly, toggleCrouch;
+    } events{&quality, false, false, false};
     glfwSetWindowUserPointer(win, &events);
     glfwSetKeyCallback(win, [](GLFWwindow* w, int key, int, int action, int) {
         if (action != GLFW_PRESS) return;
@@ -157,6 +157,7 @@ int main(int argc, char** argv) {
             ((Events*)glfwGetWindowUserPointer(w))->quality->choose(key - GLFW_KEY_1);
         if (key == GLFW_KEY_M) ((Events*)glfwGetWindowUserPointer(w))->nextMap = true;
         if (key == GLFW_KEY_F) ((Events*)glfwGetWindowUserPointer(w))->toggleFly = true;
+        if (key == GLFW_KEY_C || key == GLFW_KEY_LEFT_CONTROL) ((Events*)glfwGetWindowUserPointer(w))->toggleCrouch = true;
     });
     glfwSetMouseButtonCallback(win, [](GLFWwindow* w, int, int action, int) {
         if (action == GLFW_PRESS) glfwSetInputMode(w, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
@@ -189,7 +190,8 @@ int main(int argc, char** argv) {
             player.reset(scene);
         }
         if (events.toggleFly) player.toggleFly(scene);
-        events.nextMap = events.toggleFly = false;
+        if (events.toggleCrouch) player.toggleCrouch();
+        events.nextMap = events.toggleFly = events.toggleCrouch = false;
         if (down(GLFW_KEY_R)) player.reset(scene);
         double x, y;
         glfwGetCursorPos(win, &x, &y);

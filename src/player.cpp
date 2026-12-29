@@ -138,9 +138,6 @@ void Player::update(const Input& in, const Scene& scene, float dt) {
     dt = std::min(dt, 0.1f);
     yaw_ += in.mouseX * MOUSE_SPEED + (in.turnRight - in.turnLeft) * KEY_TURN * dt;
     pitch_ = std::clamp(pitch_ - in.mouseY * MOUSE_SPEED, -1.5f, 1.5f);
-    // 누르는 순간에만 바뀝니다. 날면서 C를 누른 채 내려앉아도 앉지 않습니다.
-    if (in.down && !downHeld_ && !flying_) crouched_ = !crouched_;
-    downHeld_ = in.down;
     if (flying_) fly(in, scene, dt);
     else walk(in, scene, dt);
 }
